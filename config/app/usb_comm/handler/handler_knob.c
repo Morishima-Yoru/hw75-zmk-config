@@ -68,13 +68,19 @@ static bool write_prefs(pb_ostream_t *stream, const pb_field_t *field, void *con
 {
 	const struct knob_pref *prefs;
 	const char **names;
+	const uint8_t *order = knob_app_get_layer_order();
 	int layers = knob_app_get_prefs(&prefs, &names);
 	if (!layers) {
 		return false;
 	}
 
 	usb_comm_KnobConfig_Pref pref = usb_comm_KnobConfig_Pref_init_zero;
-	for (int i = 0; i < layers; i++) {
+	for (int pos = 0; pos < layers; pos++) {
+		uint8_t i = order != NULL ? order[pos] : pos;
+		if (i >= layers) {
+			return false;
+		}
+
 		if (!pb_encode_tag_for_field(stream, field)) {
 			return false;
 		}
@@ -89,6 +95,8 @@ static bool write_prefs(pb_ostream_t *stream, const pb_field_t *field, void *con
 		pref.has_ppr = true;
 		pref.torque_limit = prefs[i].torque_limit;
 		pref.has_torque_limit = true;
+		pref.disabled = knob_app_is_layer_disabled(i);
+		pref.has_disabled = true;
 
 		if (!pb_encode_submessage(stream, usb_comm_KnobConfig_Pref_fields, &pref)) {
 			return false;
@@ -98,11 +106,8 @@ static bool write_prefs(pb_ostream_t *stream, const pb_field_t *field, void *con
 	return true;
 }
 
-static bool handle_knob_get_config(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *d2h,
-				   const void *bytes, uint32_t bytes_len)
+static bool fill_knob_config(usb_comm_KnobConfig *res)
 {
-	usb_comm_KnobConfig *res = &d2h->payload.knob_config;
-
 	if (!knob) {
 		return false;
 	}
@@ -112,6 +117,12 @@ static bool handle_knob_get_config(const usb_comm_MessageH2D *h2d, usb_comm_Mess
 	res->prefs.funcs.encode = write_prefs;
 
 	return true;
+}
+
+static bool handle_knob_get_config(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *d2h,
+				   const void *bytes, uint32_t bytes_len)
+{
+	return fill_knob_config(&d2h->payload.knob_config);
 }
 
 USB_COMM_HANDLER_DEFINE(usb_comm_Action_KNOB_GET_CONFIG, usb_comm_MessageD2H_knob_config_tag,
@@ -145,12 +156,50 @@ static bool handle_knob_set_config(const usb_comm_MessageH2D *h2d, usb_comm_Mess
 USB_COMM_HANDLER_DEFINE(usb_comm_Action_KNOB_SET_CONFIG, usb_comm_MessageD2H_knob_config_tag,
 			handle_knob_set_config);
 
+static bool handle_knob_set_layout(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *d2h,
+				   const void *bytes, uint32_t bytes_len)
+{
+	const usb_comm_KnobLayout *req = &h2d->payload.knob_layout;
+	uint8_t order[8];
+	uint8_t disabled[8];
+
+	if (req->order_count != knob_app_layer_count() ||
+	    req->order_count > ARRAY_SIZE(order) || req->disabled_count > ARRAY_SIZE(disabled)) {
+		return false;
+	}
+
+	for (uint8_t i = 0; i < req->order_count; i++) {
+		if (req->order[i] > UINT8_MAX) {
+			return false;
+		}
+		order[i] = req->order[i];
+	}
+
+	for (uint8_t i = 0; i < req->disabled_count; i++) {
+		if (req->disabled[i] > UINT8_MAX) {
+			return false;
+		}
+		disabled[i] = req->disabled[i];
+	}
+
+	if (knob_app_set_layout(order, req->order_count, disabled, req->disabled_count) != 0) {
+		return false;
+	}
+
+	return fill_knob_config(&d2h->payload.knob_layout_result);
+}
+
+USB_COMM_HANDLER_DEFINE(usb_comm_Action_KNOB_SET_LAYOUT, usb_comm_MessageD2H_knob_layout_result_tag,
+			handle_knob_set_layout);
+
 static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *d2h,
 				    const void *bytes, uint32_t bytes_len)
 {
 	const usb_comm_KnobConfig_Pref *req = &h2d->payload.knob_pref;
 	usb_comm_KnobConfig_Pref *res = &d2h->payload.knob_pref;
 	const struct knob_pref *pref;
+	const struct knob_pref *all_prefs;
+	const char **names;
 
 	if (req->active) {
 		pref = knob_app_get_pref(req->layer_id);
@@ -186,7 +235,12 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 			return false;
 		}
 
+		knob_app_get_prefs(&all_prefs, &names);
 		res->layer_id = req->layer_id;
+		if (names != NULL && names[req->layer_id] != NULL) {
+			res->layer_name.funcs.encode = write_string;
+			res->layer_name.arg = (void *)names[req->layer_id];
+		}
 		res->active = pref->active;
 		res->mode = (usb_comm_KnobConfig_Mode)pref->mode;
 		res->has_mode = true;
@@ -194,6 +248,8 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 		res->has_ppr = true;
 		res->torque_limit = pref->torque_limit;
 		res->has_torque_limit = true;
+		res->disabled = knob_app_is_layer_disabled(req->layer_id);
+		res->has_disabled = true;
 	}
 
 	return true;

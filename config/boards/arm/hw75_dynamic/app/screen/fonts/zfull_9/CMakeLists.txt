@@ -9,7 +9,7 @@ set(FONT_NAME zfull)
 set(FONT_SIZE 9)
 
 include(${ZMK_CONFIG}/cmake/font_subset.cmake)
-font_subset(FONT_SUBSET_TTF ${FONT_SRC} ${STRINGS_TXT})
+font_subset(FONT_SUBSET_TTF ${FONT_SRC} ${STRINGS_TXT} --unicodes=U+0020-007E)
 
 include(${ZMK_CONFIG}/cmake/lv_font_conv.cmake)
 lv_font_conv(FONT_C_SRCS ${FONT_SUBSET_TTF}

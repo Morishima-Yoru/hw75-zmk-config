@@ -15,6 +15,7 @@ enum Action {
 	MOTOR_GET_STATE = 2;
 	KNOB_GET_CONFIG = 3;
 	KNOB_SET_CONFIG = 4;
+	KNOB_SET_LAYOUT = 12;
 	KNOB_UPDATE_PREF = 9;
 	RGB_CONTROL = 5;
 	RGB_GET_STATE = 6;
@@ -34,6 +35,7 @@ message MessageH2D
 		Nop nop = 2;
 		KnobConfig knob_config = 3;
 		KnobConfig.Pref knob_pref = 6;
+		KnobLayout knob_layout = 9;
 		RgbControl rgb_control = 4;
 		RgbState rgb_state = 7;
 		RgbIndicator rgb_indicator = 8;
@@ -51,6 +53,7 @@ message MessageD2H
 		MotorState motor_state = 4;
 		KnobConfig knob_config = 5;
 		KnobConfig.Pref knob_pref = 8;
+		KnobConfig knob_layout_result = 10;
 		RgbState rgb_state = 6;
 		RgbIndicator rgb_indicator = 9;
 		EinkImage eink_image = 7;
@@ -78,6 +81,7 @@ message Version
 		optional bool knob_prefs = 4;
 		optional bool knob_profile_switch = 7;
 		optional bool knob_spring_report = 8;
+		optional bool knob_layout = 9;
 	}
 }
 
@@ -123,7 +127,14 @@ message KnobConfig
 		optional Mode mode = 4;
 		optional uint32 ppr = 5;
 		optional float torque_limit = 6;
+		optional bool disabled = 7;
 	}
+}
+
+message KnobLayout
+{
+	repeated uint32 order = 1 [(nanopb).max_count = 8];
+	repeated uint32 disabled = 2 [(nanopb).max_count = 8];
 }
 
 message RgbControl

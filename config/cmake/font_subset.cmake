@@ -16,6 +16,7 @@ function(FONT_SUBSET OUT SRC TEXT)
         COMMAND pyftsubset
         ARGS    ${FONT_FILE}
                 --text-file=${TEXT_FILE}
+                ${ARGN}
                 --output-file=${OUTPUT_FILE}
         DEPENDS ${FONT_FILE}
                 ${TEXT_FILE}

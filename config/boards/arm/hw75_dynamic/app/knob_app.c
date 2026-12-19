@@ -3,9 +3,12 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <errno.h>
+
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/settings/settings.h>
+#include <zephyr/sys/util.h>
 
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
@@ -18,6 +21,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/event_manager.h>
 #include <zmk/events/activity_state_changed.h>
 #include <zmk/events/layer_state_changed.h>
+#include <app/events/knob_layout_changed.h>
 #include <app/events/knob_state_changed.h>
 
 #include "knob_app.h"
@@ -51,6 +55,23 @@ static const char *layer_names[KEYMAP_LAYERS_NUM] = { DT_FOREACH_CHILD(KEYMAP_NO
 static const struct knob_pref layer_prefs[KEYMAP_LAYERS_NUM] = { DT_FOREACH_CHILD(KEYMAP_NODE,
 										  LAYER_PREF) };
 
+#define LAYER_ORDER_INIT(node) DT_NODE_CHILD_IDX(node),
+#define LAYER_DISABLED_INIT(node) 0,
+
+#define KNOB_LAYOUT_VERSION 1
+
+struct knob_layout {
+	uint8_t version;
+	uint8_t order[KEYMAP_LAYERS_NUM];
+	uint8_t disabled[KEYMAP_LAYERS_NUM];
+};
+
+static struct knob_layout current_layout = {
+	.version = KNOB_LAYOUT_VERSION,
+	.order = { DT_FOREACH_CHILD(KEYMAP_NODE, LAYER_ORDER_INIT) },
+	.disabled = { DT_FOREACH_CHILD(KEYMAP_NODE, LAYER_DISABLED_INIT) },
+};
+
 static const struct device *knob = DEVICE_DT_GET(KNOB_NODE);
 static const struct device *motor = DEVICE_DT_GET(MOTOR_NODE);
 
@@ -82,6 +103,7 @@ K_THREAD_STACK_DEFINE(knob_work_stack_area, KNOB_APP_THREAD_STACK_SIZE);
 static struct k_work_q knob_work_q;
 
 ZMK_EVENT_IMPL(app_knob_state_changed);
+ZMK_EVENT_IMPL(app_knob_layout_changed);
 
 static void knob_app_apply_pref(uint8_t layer_id);
 
@@ -134,8 +156,7 @@ void knob_app_set_demo(bool demo)
 	if (demo) {
 		knob_app_disable_report();
 	} else {
-		knob_set_mode(knob, KNOB_ENCODER);
-		knob_app_enable_report_delayed();
+		knob_app_apply_pref(zmk_keymap_highest_layer_active());
 	}
 
 	ZMK_EVENT_RAISE(new_app_knob_state_changed((struct app_knob_state_changed){
@@ -145,13 +166,58 @@ void knob_app_set_demo(bool demo)
 	}));
 }
 
+static bool knob_layout_valid(const struct knob_layout *layout)
+{
+	uint32_t seen = 0;
+
+	if (layout->version != KNOB_LAYOUT_VERSION) {
+		return false;
+	}
+
+	for (uint8_t i = 0; i < KEYMAP_LAYERS_NUM; i++) {
+		uint8_t layer = layout->order[i];
+
+		if (layer >= KEYMAP_LAYERS_NUM || (seen & BIT(layer)) != 0 ||
+		    layout->disabled[i] > 1) {
+			return false;
+		}
+		seen |= BIT(layer);
+	}
+
+	return true;
+}
+
 #ifdef CONFIG_SETTINGS
 static int knob_app_settings_load_cb(const char *name, size_t len, settings_read_cb read_cb,
 				     void *cb_arg, void *param)
 {
 	const char *next;
 	struct knob_pref loader[KEYMAP_LAYERS_NUM];
+	struct knob_layout layout_loader;
 	int ret;
+
+	if (settings_name_steq(name, "layout", &next) && !next) {
+		if (len != sizeof(layout_loader)) {
+			LOG_ERR("Invalid knob layout size: %d", len);
+			return -EINVAL;
+		}
+
+		ret = read_cb(cb_arg, &layout_loader, sizeof(layout_loader));
+		if (ret < 0) {
+			LOG_ERR("Failed to read knob layout: %d", ret);
+			return 0;
+		}
+
+		if (!knob_layout_valid(&layout_loader)) {
+			LOG_ERR("Invalid knob layout");
+			return 0;
+		}
+
+		current_layout = layout_loader;
+		LOG_DBG("Loaded knob layout");
+
+		return ret;
+	}
 
 	if (settings_name_steq(name, "prefs", &next) && !next) {
 		if (len != sizeof(loader)) {
@@ -206,7 +272,19 @@ static void knob_app_save_prefs_work(struct k_work *work)
 	}
 }
 
+static void knob_app_save_layout_work(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	int ret = settings_save_one("app/knob/layout", &current_layout, sizeof(current_layout));
+	if (ret != 0) {
+		LOG_ERR("Failed saving layout: %d", ret);
+	} else {
+		LOG_DBG("Saved knob layout");
+	}
+}
+
 static struct k_work_delayable knob_app_save_work;
+static struct k_work_delayable knob_app_save_layout_work_item;
 #endif
 
 int knob_app_save_prefs(void)
@@ -217,6 +295,94 @@ int knob_app_save_prefs(void)
 #else
 	return 0;
 #endif
+}
+
+static int knob_app_save_layout(void)
+{
+#ifdef CONFIG_SETTINGS
+	int ret = k_work_reschedule(&knob_app_save_layout_work_item,
+				    K_MSEC(CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE));
+	return MIN(ret, 0);
+#else
+	return 0;
+#endif
+}
+
+uint8_t knob_app_layer_count(void)
+{
+	return KEYMAP_LAYERS_NUM;
+}
+
+bool knob_app_is_layer_disabled(uint8_t layer_id)
+{
+	return layer_id < KEYMAP_LAYERS_NUM && current_layout.disabled[layer_id] != 0;
+}
+
+const uint8_t *knob_app_get_layer_order(void)
+{
+	return current_layout.order;
+}
+
+static void knob_app_activate_first_enabled(void)
+{
+	uint8_t active = zmk_keymap_highest_layer_active();
+
+	if (active < KEYMAP_LAYERS_NUM && !current_layout.disabled[active]) {
+		return;
+	}
+
+	for (uint8_t i = 0; i < KEYMAP_LAYERS_NUM; i++) {
+		uint8_t candidate = current_layout.order[i];
+
+		if (!current_layout.disabled[candidate]) {
+			if (candidate != active) {
+				zmk_keymap_layer_to(candidate);
+			}
+			return;
+		}
+	}
+}
+
+int knob_app_set_layout(const uint8_t *order, uint8_t order_count, const uint8_t *disabled,
+			uint8_t disabled_count)
+{
+	struct knob_layout next = current_layout;
+	uint32_t seen = 0;
+
+	if (order == NULL || order_count != KEYMAP_LAYERS_NUM ||
+	    (disabled_count > 0 && disabled == NULL)) {
+		return -EINVAL;
+	}
+
+	for (uint8_t i = 0; i < order_count; i++) {
+		uint8_t layer = order[i];
+
+		if (layer >= KEYMAP_LAYERS_NUM || (seen & BIT(layer)) != 0) {
+			return -EINVAL;
+		}
+		seen |= BIT(layer);
+		next.order[i] = layer;
+	}
+
+	memset(next.disabled, 0, sizeof(next.disabled));
+	for (uint8_t i = 0; i < disabled_count; i++) {
+		uint8_t layer = disabled[i];
+
+		if (layer >= KEYMAP_LAYERS_NUM) {
+			return -EINVAL;
+		}
+		next.disabled[layer] = 1;
+	}
+
+	current_layout = next;
+	knob_app_save_layout();
+	knob_app_activate_first_enabled();
+	knob_app_apply_pref(zmk_keymap_highest_layer_active());
+
+	ZMK_EVENT_RAISE(new_app_knob_layout_changed(
+		(struct app_knob_layout_changed){ .version = KNOB_LAYOUT_VERSION }));
+
+	return 0;
 }
 
 int knob_app_get_prefs(const struct knob_pref **prefs, const char ***names)
@@ -238,7 +404,19 @@ const struct knob_pref *knob_app_get_pref(uint8_t layer_id)
 
 static void knob_app_apply_pref(uint8_t layer_id)
 {
+	if (layer_id >= KEYMAP_LAYERS_NUM || motor_demo) {
+		return;
+	}
+
 	knob_app_disable_report();
+
+	if (current_layout.disabled[layer_id]) {
+		if (knob_get_mode(knob) != KNOB_DISABLE) {
+			knob_set_mode(knob, KNOB_DISABLE);
+		}
+		LOG_DBG("Layer %d is disabled", layer_id);
+		return;
+	}
 
 	struct knob_pref *pref = &knob_prefs[layer_id];
 	if (knob_get_mode(knob) != pref->mode) {
@@ -329,7 +507,10 @@ static int knob_app_init(const struct device *dev)
 	}
 
 	k_work_init_delayable(&knob_app_save_work, knob_app_save_prefs_work);
+	k_work_init_delayable(&knob_app_save_layout_work_item, knob_app_save_layout_work);
 #endif
+
+	knob_app_activate_first_enabled();
 
 	k_work_init_delayable(&knob_enable_report_work, knob_app_enable_report_delayed_work);
 

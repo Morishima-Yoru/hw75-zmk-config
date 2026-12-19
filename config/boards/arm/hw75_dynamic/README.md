@@ -19,6 +19,11 @@ HW-75 Dynamic
 
 ## 二次开发
 
+### 旋鈕功能設定
+
+- 旋鈕功能對應 keymap 中的 layer。可透過 VIA 的 Dynamic 頁面調整順序或停用個別功能（`KNOB_SET_LAYOUT`，version feature `knob_layout`），設定會保存於 `app/knob/layout`。
+- OLED 顯示的 layer 名稱取自 keymap 的 `label`。`zfull_9` 字型已包含可列印 ASCII，因此可直接使用英文名稱；若使用中文，字元需存在於 `app/screen/strings.csv` 才會被加入字型子集。
+
 ### 环境准备
 
 参考 [ZMK 的上手文档](https://zmk.dev/docs/development/setup#prerequisites)。

@@ -5,6 +5,8 @@
 
 #include "layer_status.h"
 
+#include <stdint.h>
+
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 
@@ -16,7 +18,13 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/event_manager.h>
 #include <zmk/events/layer_state_changed.h>
 
+#include <app/events/knob_layout_changed.h>
+
 #include "icons.h"
+
+#ifdef CONFIG_HW75_KNOB
+#include "knob_app.h"
+#endif
 
 #define DISPLAY_NODE DT_CHOSEN(zephyr_display)
 
@@ -42,6 +50,7 @@ static const char layer_icons[KEYMAP_LAYERS_NUM][4] = { DT_FOREACH_CHILD(KEYMAP_
 
 static lv_obj_t *layer_name;
 static lv_obj_t *layer_list;
+static lv_group_t *layer_group;
 static lv_obj_t *layer_items[KEYMAP_LAYERS_NUM] = {};
 
 static lv_style_t st_name;
@@ -53,10 +62,28 @@ struct layer_status_state {
 	uint8_t index;
 };
 
+static bool layer_disabled(uint8_t layer_id)
+{
+#ifdef CONFIG_HW75_KNOB
+	return knob_app_is_layer_disabled(layer_id);
+#else
+	ARG_UNUSED(layer_id);
+	return false;
+#endif
+}
+
 static void update_layer_status(struct layer_status_state *state)
 {
-	lv_group_focus_obj(layer_items[state->index]);
-	lv_label_set_text(layer_name, layer_names[state->index]);
+	uint8_t index = state->index;
+
+	if (index >= KEYMAP_LAYERS_NUM) {
+		return;
+	}
+
+	lv_label_set_text(layer_name, layer_names[index]);
+	if (layer_items[index] != NULL) {
+		lv_group_focus_obj(layer_items[index]);
+	}
 }
 
 static void layer_status_update_cb(struct layer_status_state state)
@@ -77,11 +104,79 @@ ZMK_SUBSCRIPTION(layer_status_subscribtion, zmk_layer_state_changed);
 
 static void layer_button_selected(lv_event_t *event)
 {
-	int layer_id = (int)event->user_data;
+	int layer_id = (int)(intptr_t)event->user_data;
 	if (layer_id != zmk_keymap_highest_layer_active()) {
 		zmk_keymap_layer_to((uint8_t)layer_id);
 	}
 }
+
+static void layer_status_rebuild(void)
+{
+	if (layer_list == NULL || layer_group == NULL) {
+		return;
+	}
+
+	for (int i = 0; i < KEYMAP_LAYERS_NUM; i++) {
+		if (layer_items[i] != NULL) {
+			lv_group_remove_obj(layer_items[i]);
+			layer_items[i] = NULL;
+		}
+	}
+	lv_obj_clean(layer_list);
+
+#ifdef CONFIG_HW75_KNOB
+	const uint8_t *order = knob_app_get_layer_order();
+#else
+	const uint8_t *order = NULL;
+#endif
+
+	for (int pos = 0; pos < KEYMAP_LAYERS_NUM; pos++) {
+		uint8_t i = order != NULL ? order[pos] : (uint8_t)pos;
+
+		if (i >= KEYMAP_LAYERS_NUM || layer_disabled(i)) {
+			continue;
+		}
+
+		lv_obj_t *btn = layer_items[i] = lv_list_add_btn(layer_list, NULL, layer_icons[i]);
+		lv_obj_add_style(btn, &st_item, LV_PART_MAIN);
+		lv_obj_add_style(btn, &st_item_focused, LV_PART_MAIN | LV_STATE_FOCUSED);
+		lv_obj_set_size(btn, ITEM_SIZE, ITEM_SIZE);
+		lv_obj_add_event_cb(btn, layer_button_selected, LV_EVENT_FOCUSED,
+				    (void *)(uintptr_t)i);
+
+		lv_obj_t *label = lv_obj_get_child(btn, 0);
+		lv_obj_set_flex_grow(label, 0);
+
+		lv_group_add_obj(layer_group, btn);
+	}
+}
+
+#ifdef CONFIG_HW75_KNOB
+struct layer_layout_state {
+	uint8_t index;
+};
+
+static void layer_layout_update_cb(struct layer_layout_state state)
+{
+	ARG_UNUSED(state);
+
+	layer_status_rebuild();
+
+	struct layer_status_state status = { .index = zmk_keymap_highest_layer_active() };
+	update_layer_status(&status);
+}
+
+static struct layer_layout_state layer_layout_get_state(const zmk_event_t *eh)
+{
+	ARG_UNUSED(eh);
+	return (struct layer_layout_state){ .index = zmk_keymap_highest_layer_active() };
+}
+
+ZMK_DISPLAY_WIDGET_LISTENER(layer_layout_subscription, struct layer_layout_state,
+			    layer_layout_update_cb, layer_layout_get_state)
+
+ZMK_SUBSCRIPTION(layer_layout_subscription, app_knob_layout_changed);
+#endif
 
 int layer_status_init(lv_obj_t *parent, lv_group_t *group)
 {
@@ -116,20 +211,13 @@ int layer_status_init(lv_obj_t *parent, lv_group_t *group)
 
 	lv_obj_t *list = layer_list = lv_list_create(cont);
 	lv_obj_add_style(list, &st_list, LV_PART_MAIN);
+	layer_group = group;
 
-	for (int i = 0; i < KEYMAP_LAYERS_NUM; i++) {
-		lv_obj_t *btn = layer_items[i] = lv_list_add_btn(list, NULL, layer_icons[i]);
-		lv_obj_add_style(btn, &st_item, LV_PART_MAIN);
-		lv_obj_add_style(btn, &st_item_focused, LV_PART_MAIN | LV_STATE_FOCUSED);
-		lv_obj_set_size(btn, ITEM_SIZE, ITEM_SIZE);
-		lv_obj_add_event_cb(btn, layer_button_selected, LV_EVENT_FOCUSED, (void *)i);
-
-		lv_obj_t *label = lv_obj_get_child(btn, 0);
-		lv_obj_set_flex_grow(label, 0);
-
-		lv_group_add_obj(group, btn);
-	}
-
+#ifdef CONFIG_HW75_KNOB
+	layer_layout_subscription_init();
+#else
+	layer_status_rebuild();
+#endif
 	layer_status_subscribtion_init();
 
 	return 0;
