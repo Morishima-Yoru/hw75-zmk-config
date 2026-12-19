@@ -1,7 +1,7 @@
 manifest:
   projects:
     - name: zmk
-      url: https://github.com/xingrz/zmk.git
+      url: https://github.com/Morishima-Yoru/hw75-zmk.git
       revision: zmkx-rel-20231018
       import: app/west.yml
   self:
