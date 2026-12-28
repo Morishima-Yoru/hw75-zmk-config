@@ -12,6 +12,3 @@
 
 const char *ui_text_calibrating(void);
 const char *ui_text_calibration_failed(void);
-
-/* Translates a keymap layer label; unknown labels fall back to default_name. */
-const char *ui_text_layer_name(const char *default_name);

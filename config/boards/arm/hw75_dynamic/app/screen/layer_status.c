@@ -20,8 +20,6 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #include <app/events/knob_layout_changed.h>
 
-#include "icons.h"
-
 #ifdef CONFIG_HW75_KNOB
 #include "knob_app.h"
 #endif
@@ -37,12 +35,10 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #define LAYER_CHILD_LEN(node) 1 +
 #define KEYMAP_LAYERS_NUM (DT_FOREACH_CHILD(KEYMAP_NODE, LAYER_CHILD_LEN) 0)
 
-#define LAYER_ICON(node) COND_CODE_0(DT_NODE_HAS_PROP(node, icon), (NULL), (DT_PROP(node, icon))),
+#define DEFAULT_LAYER_ICON 0xF11C
 
 LV_FONT_DECLARE(mono_19);
 LV_FONT_DECLARE(zfull_12);
-
-static const char layer_icons[KEYMAP_LAYERS_NUM][4] = { DT_FOREACH_CHILD(KEYMAP_NODE, LAYER_ICON) };
 
 static lv_obj_t *layer_list;
 static lv_group_t *layer_group;
@@ -64,6 +60,41 @@ static bool layer_disabled(uint8_t layer_id)
 	ARG_UNUSED(layer_id);
 	return false;
 #endif
+}
+
+static void layer_icon_text(uint8_t layer_id, char out[5])
+{
+	uint32_t cp = DEFAULT_LAYER_ICON;
+
+#ifdef CONFIG_HW75_KNOB
+	const struct knob_pref *pref = knob_app_get_pref(layer_id);
+
+	if (pref != NULL && pref->icon >= 0xF101 && pref->icon <= 0xF1B4) {
+		cp = pref->icon;
+	}
+#else
+	ARG_UNUSED(layer_id);
+#endif
+
+	if (cp < 0x80) {
+		out[0] = (char)cp;
+		out[1] = '\0';
+	} else if (cp < 0x800) {
+		out[0] = (char)(0xC0 | (cp >> 6));
+		out[1] = (char)(0x80 | (cp & 0x3F));
+		out[2] = '\0';
+	} else if (cp < 0x10000) {
+		out[0] = (char)(0xE0 | (cp >> 12));
+		out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+		out[2] = (char)(0x80 | (cp & 0x3F));
+		out[3] = '\0';
+	} else {
+		out[0] = (char)(0xF0 | (cp >> 18));
+		out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+		out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+		out[3] = (char)(0x80 | (cp & 0x3F));
+		out[4] = '\0';
+	}
 }
 
 static void update_layer_status(struct layer_status_state *state)
@@ -130,7 +161,10 @@ static void layer_status_rebuild(void)
 			continue;
 		}
 
-		lv_obj_t *btn = layer_items[i] = lv_list_add_btn(layer_list, NULL, layer_icons[i]);
+		char icon[5];
+		layer_icon_text(i, icon);
+
+		lv_obj_t *btn = layer_items[i] = lv_list_add_btn(layer_list, NULL, icon);
 		lv_obj_add_style(btn, &st_item, LV_PART_MAIN);
 		lv_obj_add_style(btn, &st_item_focused, LV_PART_MAIN | LV_STATE_FOCUSED);
 		lv_obj_set_size(btn, ITEM_SIZE, ITEM_SIZE);
