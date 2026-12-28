@@ -18,6 +18,7 @@ LOG_MODULE_REGISTER(uart_comm, CONFIG_HW75_UART_COMM_LOG_LEVEL);
 #define SLIP_NODE DT_ALIAS(uart_comm)
 
 static uint8_t uart_tx_buf[CONFIG_HW75_UART_COMM_MAX_TX_MESSAGE_SIZE];
+static K_MUTEX_DEFINE(uart_tx_lock);
 
 static const struct device *slip = DEVICE_DT_GET(SLIP_NODE);
 
@@ -25,12 +26,18 @@ bool uart_comm_report(uart_comm_MessageK2D *k2d)
 {
 	LOG_DBG("report action: %d", k2d->action);
 
+	k_mutex_lock(&uart_tx_lock, K_FOREVER);
+
 	pb_ostream_t k2d_stream = pb_ostream_from_buffer(uart_tx_buf, sizeof(uart_tx_buf));
 
 	if (!pb_encode_delimited(&k2d_stream, uart_comm_MessageK2D_fields, k2d)) {
 		LOG_ERR("Failed encoding k2d message: %s", k2d_stream.errmsg);
+		k_mutex_unlock(&uart_tx_lock);
 		return false;
 	}
 
-	return uart_slip_send(slip, uart_tx_buf, k2d_stream.bytes_written) == 0;
+	bool sent = uart_slip_send(slip, uart_tx_buf, k2d_stream.bytes_written) == 0;
+
+	k_mutex_unlock(&uart_tx_lock);
+	return sent;
 }
