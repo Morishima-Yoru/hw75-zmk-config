@@ -62,6 +62,9 @@ static bool h2d_callback(pb_istream_t *stream, const pb_field_t *field, void **a
 	if (field->tag == usb_comm_MessageH2D_eink_image_tag) {
 		usb_comm_EinkImage *eink_image = field->pData;
 		eink_image->bits.funcs.decode = read_bytes_field;
+	} else if (field->tag == usb_comm_MessageH2D_vu_style_tag) {
+		usb_comm_VuStyle *vu_style = field->pData;
+		vu_style->program.funcs.decode = read_bytes_field;
 	}
 	return true;
 }
@@ -76,10 +79,18 @@ static void usb_comm_handle_message()
 	pb_ostream_t d2h_stream = pb_ostream_from_buffer(usb_tx_buf, sizeof(usb_tx_buf));
 
 	usb_comm_MessageH2D h2d = usb_comm_MessageH2D_init_zero;
-	usb_comm_MessageD2H d2h = usb_comm_MessageD2H_init_zero;
+	usb_comm_MessageD2H d2h;
+
+	/*
+	 * MessageD2H_init_zero only initializes the first union member (Nop).
+	 * A later oneof assignment (e.g. EinkImage) would leave callback fields
+	 * with stale stack data, so clear the whole response first.
+	 */
+	memset(&d2h, 0, sizeof(d2h));
 
 #if CONFIG_HW75_USB_COMM_MAX_BYTES_FIELD_SIZE
 	h2d.cb_payload.funcs.decode = h2d_callback;
+	bytes_field_len = 0;
 #endif
 
 	if (!pb_decode_delimited(&h2d_stream, usb_comm_MessageH2D_fields, &h2d)) {

@@ -9,16 +9,17 @@
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
+#include <app/screen_app.h>
+
 #include "knob_indicator.h"
 #include "knob_status.h"
-#include "layer_status.h"
 
 lv_obj_t *zmk_display_status_screen()
 {
 	lv_group_t *group = lv_group_create();
 
 	lv_obj_t *screen = lv_obj_create(NULL);
-	layer_status_init(screen, group);
+	screen_app_init(screen, group);
 	knob_status_init(screen);
 	knob_indicator_init(screen);
 

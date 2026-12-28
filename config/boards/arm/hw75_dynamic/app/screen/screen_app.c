@@ -1,0 +1,247 @@
+/*
+ * Copyright (c) 2022-2023 XiNGRZ
+ * SPDX-License-Identifier: MIT
+ */
+
+#include <app/screen_app.h>
+#include <app/screen_config.h>
+
+#include <zephyr/kernel.h>
+#include <zephyr/device.h>
+
+#include <zephyr/logging/log.h>
+LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
+
+#include <zmk/display.h>
+#include <zmk/event_manager.h>
+#include <zmk/events/keycode_state_changed.h>
+#include <dt-bindings/zmk/hid_usage.h>
+#include <dt-bindings/zmk/hid_usage_pages.h>
+
+#include "knob_status.h"
+#include "layer_status.h"
+#include "pet_status.h"
+#include <app/vu_meter.h>
+
+#define DISPLAY_NODE DT_CHOSEN(zephyr_display)
+#define SCREEN_W DT_PROP(DISPLAY_NODE, width)
+#define SCREEN_H DT_PROP(DISPLAY_NODE, height)
+
+static lv_obj_t *page_funcs;
+static lv_obj_t *page_vu;
+static lv_obj_t *page_pet;
+static lv_obj_t *pages[APP_SCREEN_PAGE_COUNT];
+
+static bool screen_ready;
+static uint8_t applied_page = APP_SCREEN_PAGE_COUNT;
+
+static void page_apply_work_cb(struct k_work *work);
+
+K_WORK_DEFINE(page_apply_work, page_apply_work_cb);
+
+static void language_refresh_work_cb(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	if (!screen_ready) {
+		return;
+	}
+
+	layer_status_refresh_language();
+	knob_status_refresh_language();
+}
+
+K_WORK_DEFINE(language_refresh_work, language_refresh_work_cb);
+
+static lv_obj_t *create_page(lv_obj_t *parent)
+{
+	lv_obj_t *page = lv_obj_create(parent);
+
+	lv_obj_set_size(page, SCREEN_W, SCREEN_H);
+	lv_obj_set_pos(page, 0, 0);
+	lv_obj_set_style_pad_all(page, 0, LV_PART_MAIN);
+	lv_obj_set_style_border_width(page, 0, LV_PART_MAIN);
+	lv_obj_set_style_radius(page, 0, LV_PART_MAIN);
+	lv_obj_set_style_bg_opa(page, LV_OPA_COVER, LV_PART_MAIN);
+	lv_obj_set_style_bg_color(page, lv_color_white(), LV_PART_MAIN);
+	lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
+
+	return page;
+}
+
+static void screen_app_apply_page(uint8_t page)
+{
+	if (page >= APP_SCREEN_PAGE_COUNT) {
+		page = APP_SCREEN_PAGE_FUNCTIONS;
+	}
+
+	if (applied_page == page) {
+		return;
+	}
+
+	if (applied_page == APP_SCREEN_PAGE_VU) {
+		vu_meter_page_leave();
+	} else if (applied_page == APP_SCREEN_PAGE_PET) {
+		pet_status_page_leave();
+	}
+
+	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
+		if (i == page) {
+			lv_obj_clear_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
+		} else {
+			lv_obj_add_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
+		}
+	}
+
+	applied_page = page;
+
+	if (page == APP_SCREEN_PAGE_VU) {
+		vu_meter_page_enter();
+	} else if (page == APP_SCREEN_PAGE_PET) {
+		pet_status_page_enter();
+	}
+}
+
+static void page_apply_work_cb(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	if (!screen_ready) {
+		return;
+	}
+
+	screen_app_apply_page(screen_config_page_get());
+}
+
+void screen_app_init(lv_obj_t *parent, lv_group_t *group)
+{
+	page_funcs = pages[APP_SCREEN_PAGE_FUNCTIONS] = create_page(parent);
+	page_vu = pages[APP_SCREEN_PAGE_VU] = create_page(parent);
+	page_pet = pages[APP_SCREEN_PAGE_PET] = create_page(parent);
+
+	layer_status_init(page_funcs, group);
+	vu_meter_init(page_vu);
+	pet_status_init(page_pet);
+
+	screen_ready = true;
+	applied_page = APP_SCREEN_PAGE_COUNT;
+	screen_app_apply_page(screen_config_page_get());
+}
+
+void screen_app_set_page(uint8_t page)
+{
+	if (page >= APP_SCREEN_PAGE_COUNT) {
+		return;
+	}
+
+	screen_config_page_set(page);
+
+	if (!screen_ready || !zmk_display_is_initialized()) {
+		return;
+	}
+
+	k_work_submit_to_queue(zmk_display_work_q(), &page_apply_work);
+}
+
+uint8_t screen_app_get_page(void)
+{
+	return screen_config_page_get();
+}
+
+void screen_app_refresh_language(void)
+{
+	if (!screen_ready || !zmk_display_is_initialized()) {
+		return;
+	}
+
+	k_work_submit_to_queue(zmk_display_work_q(), &language_refresh_work);
+}
+
+bool screen_app_handle_short_press(uint32_t key)
+{
+	if (key != LV_KEY_PREV && key != LV_KEY_NEXT) {
+		return true;
+	}
+
+	uint8_t page = screen_config_page_get();
+
+	if (page == APP_SCREEN_PAGE_VU) {
+		vu_meter_request_clear_peak();
+		return false;
+	}
+	if (page == APP_SCREEN_PAGE_PET) {
+		pet_status_request_pet();
+		return false;
+	}
+
+	return true;
+}
+
+void screen_app_handle_long_press(uint32_t key)
+{
+	uint8_t page = screen_config_page_get();
+	uint8_t next;
+
+	if (page >= APP_SCREEN_PAGE_COUNT) {
+		page = APP_SCREEN_PAGE_FUNCTIONS;
+	}
+
+	if (key == LV_KEY_NEXT) {
+		next = (uint8_t)((page + 1U) % APP_SCREEN_PAGE_COUNT);
+	} else if (key == LV_KEY_PREV) {
+		next = (uint8_t)((page + APP_SCREEN_PAGE_COUNT - 1U) % APP_SCREEN_PAGE_COUNT);
+	} else {
+		return;
+	}
+
+	screen_app_set_page(next);
+}
+
+static bool is_counted_key(const struct zmk_keycode_state_changed *ev)
+{
+	if (!ev->state || ev->usage_page != HID_USAGE_KEY) {
+		return false;
+	}
+
+	switch (ev->keycode) {
+	case HID_USAGE_KEY_KEYBOARD_UPARROW:
+	case HID_USAGE_KEY_KEYBOARD_DOWNARROW:
+	case HID_USAGE_KEY_KEYBOARD_LEFTARROW:
+	case HID_USAGE_KEY_KEYBOARD_RIGHTARROW:
+		return false;
+	default:
+		return true;
+	}
+}
+
+static int screen_key_event_listener(const zmk_event_t *eh)
+{
+	const struct zmk_keycode_state_changed *ev = as_zmk_keycode_state_changed(eh);
+
+	if (ev == NULL || !is_counted_key(ev)) {
+		return ZMK_EV_EVENT_BUBBLE;
+	}
+
+	screen_app_handle_key_typed(1);
+
+	return ZMK_EV_EVENT_BUBBLE;
+}
+
+void screen_app_handle_key_typed(uint32_t count)
+{
+	if (count == 0) {
+		return;
+	}
+
+	uint8_t page = screen_config_page_get();
+
+	if (page == APP_SCREEN_PAGE_VU) {
+		vu_meter_count_keys(count);
+	} else if (page == APP_SCREEN_PAGE_PET) {
+		pet_status_count_keys(count);
+	}
+}
+
+ZMK_LISTENER(screen_key_counter, screen_key_event_listener);
+ZMK_SUBSCRIPTION(screen_key_counter, zmk_keycode_state_changed);

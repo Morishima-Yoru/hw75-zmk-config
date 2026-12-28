@@ -3,5 +3,6 @@
 
 add_subdirectory(mono_19)
 add_subdirectory(zfull_9)
+add_subdirectory(zfull_12)
 
 zephyr_compile_options(-DLV_LVGL_H_INCLUDE_SIMPLE)

@@ -23,6 +23,9 @@ enum Action {
 	RGB_GET_INDICATOR = 10;
 	RGB_SET_INDICATOR = 11;
 	EINK_SET_IMAGE = 7;
+	SCREEN_GET_CONFIG = 13;
+	SCREEN_SET_CONFIG = 14;
+	SCREEN_SET_VU_STYLE = 15;
 }
 
 message MessageH2D
@@ -40,6 +43,8 @@ message MessageH2D
 		RgbState rgb_state = 7;
 		RgbIndicator rgb_indicator = 8;
 		EinkImage eink_image = 5;
+		ScreenConfig screen_config = 10;
+		VuStyle vu_style = 11;
 	}
 }
 
@@ -57,6 +62,8 @@ message MessageD2H
 		RgbState rgb_state = 6;
 		RgbIndicator rgb_indicator = 9;
 		EinkImage eink_image = 7;
+		ScreenConfig screen_config_result = 11;
+		VuStyle vu_style_result = 12;
 	}
 }
 
@@ -82,6 +89,9 @@ message Version
 		optional bool knob_profile_switch = 7;
 		optional bool knob_spring_report = 8;
 		optional bool knob_layout = 9;
+		optional bool screen = 10;
+		optional bool screen_vu_style = 11;
+		optional bool screen_language = 12;
 	}
 }
 
@@ -195,4 +205,20 @@ message EinkImage
 	optional uint32 width = 6;
 	optional uint32 height = 7;
 	optional bool partial = 8;
+}
+
+message ScreenConfig
+{
+	optional uint32 long_press_ms = 1;
+	optional uint32 heat_half_life_ms = 2;
+	optional uint32 wpm_window_s = 3;
+	optional uint32 page = 4;
+	optional uint32 vu_style_id = 5;
+	optional uint32 language = 6;
+}
+
+message VuStyle
+{
+	required uint32 id = 1;
+	optional bytes program = 2;
 }
