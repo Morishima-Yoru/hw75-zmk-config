@@ -94,6 +94,7 @@ message Version
 		optional bool screen_language = 12;
 		optional bool knob_keybind = 13;
 		optional bool rgb_indicator_effect = 14;
+		optional bool screen_pages = 15;
 	}
 }
 
@@ -228,6 +229,8 @@ message ScreenConfig
 	optional uint32 page = 4;
 	optional uint32 vu_style_id = 5;
 	optional uint32 language = 6;
+	repeated uint32 page_order = 7 [(nanopb).max_count = 8];
+	repeated uint32 page_disabled = 8 [(nanopb).max_count = 8];
 }
 
 message VuStyle

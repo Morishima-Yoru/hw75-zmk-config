@@ -15,6 +15,9 @@
 static void fill_screen_config(usb_comm_ScreenConfig *res)
 {
 	struct app_screen_config cfg = screen_config_get();
+	uint8_t order[APP_SCREEN_PAGE_COUNT];
+	uint8_t disabled[APP_SCREEN_PAGE_COUNT];
+	uint8_t disabled_count;
 
 	res->long_press_ms = cfg.long_press_ms;
 	res->has_long_press_ms = true;
@@ -28,6 +31,18 @@ static void fill_screen_config(usb_comm_ScreenConfig *res)
 	res->has_vu_style_id = true;
 	res->language = screen_config_language_get();
 	res->has_language = true;
+
+	screen_config_page_order_get(order);
+	res->page_order_count = (pb_size_t)APP_SCREEN_PAGE_COUNT;
+	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
+		res->page_order[i] = order[i];
+	}
+
+	disabled_count = screen_config_page_disabled_get(disabled);
+	res->page_disabled_count = disabled_count;
+	for (uint8_t i = 0; i < disabled_count; i++) {
+		res->page_disabled[i] = disabled[i];
+	}
 }
 
 static bool handle_screen_get_config(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *d2h,
@@ -49,7 +64,11 @@ static bool handle_screen_set_config(const usb_comm_MessageH2D *h2d, usb_comm_Me
 {
 	const usb_comm_ScreenConfig *req = &h2d->payload.screen_config;
 	struct app_screen_config cfg = screen_config_get();
+	uint8_t order[APP_SCREEN_PAGE_COUNT];
+	uint8_t disabled[APP_SCREEN_PAGE_COUNT];
+	uint8_t disabled_count;
 	bool cfg_changed = false;
+	bool layout_changed = false;
 
 	ARG_UNUSED(bytes);
 	ARG_UNUSED(bytes_len);
@@ -89,6 +108,53 @@ static bool handle_screen_set_config(const usb_comm_MessageH2D *h2d, usb_comm_Me
 		return false;
 	}
 
+	screen_config_page_order_get(order);
+	disabled_count = screen_config_page_disabled_get(disabled);
+
+	if (req->page_order_count != 0 || req->page_disabled_count != 0) {
+		if (req->page_order_count > (pb_size_t)APP_SCREEN_PAGE_COUNT ||
+		    req->page_disabled_count > (pb_size_t)APP_SCREEN_PAGE_COUNT) {
+			return false;
+		}
+
+		if (req->page_order_count != 0) {
+			if (req->page_order_count != (pb_size_t)APP_SCREEN_PAGE_COUNT) {
+				return false;
+			}
+			for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
+				if (req->page_order[i] >= APP_SCREEN_PAGE_COUNT) {
+					return false;
+				}
+				order[i] = (uint8_t)req->page_order[i];
+			}
+		}
+
+		disabled_count = (uint8_t)req->page_disabled_count;
+		for (uint8_t i = 0; i < disabled_count; i++) {
+			if (req->page_disabled[i] >= APP_SCREEN_PAGE_COUNT) {
+				return false;
+			}
+			disabled[i] = (uint8_t)req->page_disabled[i];
+		}
+
+		if (screen_config_pages_validate(order, APP_SCREEN_PAGE_COUNT, disabled,
+						 disabled_count) != 0) {
+			return false;
+		}
+
+		layout_changed = true;
+	}
+
+	if (req->has_page) {
+		uint8_t requested = (uint8_t)req->page;
+
+		for (uint8_t i = 0; i < disabled_count; i++) {
+			if (disabled[i] == requested) {
+				return false;
+			}
+		}
+	}
+
 	if (cfg_changed && screen_config_set(&cfg) != 0) {
 		return false;
 	}
@@ -97,8 +163,16 @@ static bool handle_screen_set_config(const usb_comm_MessageH2D *h2d, usb_comm_Me
 		screen_power_note_activity();
 	}
 
+	if (layout_changed &&
+	    screen_config_pages_set(order, APP_SCREEN_PAGE_COUNT, disabled,
+				    disabled_count) != 0) {
+		return false;
+	}
+
 	if (req->has_page) {
 		screen_app_set_page((uint8_t)req->page);
+	} else if (layout_changed) {
+		screen_app_refresh_layout();
 	}
 
 	if (req->has_language) {
