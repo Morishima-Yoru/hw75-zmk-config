@@ -71,6 +71,7 @@ static bool handle_version(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *
 	res->features.has_screen = res->features.screen = true;
 	res->features.has_screen_vu_style = res->features.screen_vu_style = true;
 	res->features.has_screen_language = res->features.screen_language = true;
+	res->features.has_screen_pages = res->features.screen_pages = true;
 #endif // CONFIG_HW75_USB_COMM_FEATURE_SCREEN
 
 #if DT_HAS_COMPAT_STATUS_OKAY(zmk_knob_profile_switch)

@@ -17,3 +17,4 @@ bool screen_app_handle_short_press(uint32_t key);
 void screen_app_handle_long_press(uint32_t key);
 void screen_app_handle_key_typed(uint32_t count);
 void screen_app_refresh_language(void);
+void screen_app_refresh_layout(void);

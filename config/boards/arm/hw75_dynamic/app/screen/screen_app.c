@@ -70,11 +70,27 @@ static lv_obj_t *create_page(lv_obj_t *parent)
 	return page;
 }
 
+static uint8_t resolve_enabled_page(uint8_t page)
+{
+	if (page < APP_SCREEN_PAGE_COUNT && screen_config_page_is_enabled(page)) {
+		return page;
+	}
+
+	uint8_t order[APP_SCREEN_PAGE_COUNT];
+
+	screen_config_page_order_get(order);
+	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
+		if (screen_config_page_is_enabled(order[i])) {
+			return order[i];
+		}
+	}
+
+	return APP_SCREEN_PAGE_FUNCTIONS;
+}
+
 static void screen_app_apply_page(uint8_t page)
 {
-	if (page >= APP_SCREEN_PAGE_COUNT) {
-		page = APP_SCREEN_PAGE_FUNCTIONS;
-	}
+	page = resolve_enabled_page(page);
 
 	if (applied_page == page) {
 		return;
@@ -132,7 +148,7 @@ void screen_app_init(lv_obj_t *parent, lv_group_t *group)
 
 void screen_app_set_page(uint8_t page)
 {
-	if (page >= APP_SCREEN_PAGE_COUNT) {
+	if (page >= APP_SCREEN_PAGE_COUNT || !screen_config_page_is_enabled(page)) {
 		return;
 	}
 
@@ -162,6 +178,17 @@ void screen_app_refresh_language(void)
 	k_work_submit_to_queue(zmk_display_work_q(), &language_refresh_work);
 }
 
+void screen_app_refresh_layout(void)
+{
+	screen_power_note_activity();
+
+	if (!screen_ready || !zmk_display_is_initialized()) {
+		return;
+	}
+
+	k_work_submit_to_queue(zmk_display_work_q(), &page_apply_work);
+}
+
 bool screen_app_handle_short_press(uint32_t key)
 {
 	if (key != LV_KEY_PREV && key != LV_KEY_NEXT) {
@@ -184,22 +211,57 @@ bool screen_app_handle_short_press(uint32_t key)
 
 void screen_app_handle_long_press(uint32_t key)
 {
-	uint8_t page = screen_config_page_get();
-	uint8_t next;
-
-	if (page >= APP_SCREEN_PAGE_COUNT) {
-		page = APP_SCREEN_PAGE_FUNCTIONS;
-	}
-
-	if (key == LV_KEY_NEXT) {
-		next = (uint8_t)((page + 1U) % APP_SCREEN_PAGE_COUNT);
-	} else if (key == LV_KEY_PREV) {
-		next = (uint8_t)((page + APP_SCREEN_PAGE_COUNT - 1U) % APP_SCREEN_PAGE_COUNT);
-	} else {
+	if (key != LV_KEY_NEXT && key != LV_KEY_PREV) {
 		return;
 	}
 
-	screen_app_set_page(next);
+	uint8_t order[APP_SCREEN_PAGE_COUNT];
+	screen_config_page_order_get(order);
+
+	uint8_t current = screen_config_page_get();
+	int16_t current_pos = -1;
+	int16_t first_enabled_pos = -1;
+	uint8_t enabled_count = 0;
+
+	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
+		if (!screen_config_page_is_enabled(order[i])) {
+			continue;
+		}
+		if (first_enabled_pos < 0) {
+			first_enabled_pos = (int16_t)i;
+		}
+		if (order[i] == current) {
+			current_pos = (int16_t)i;
+		}
+		enabled_count++;
+	}
+
+	if (enabled_count == 0 || first_enabled_pos < 0) {
+		return;
+	}
+
+	if (current_pos < 0) {
+		screen_app_set_page(order[first_enabled_pos]);
+		return;
+	}
+
+	if (enabled_count == 1) {
+		screen_power_note_activity();
+		return;
+	}
+
+	int8_t step = key == LV_KEY_NEXT ? 1 : -1;
+	for (uint8_t offset = 1; offset <= APP_SCREEN_PAGE_COUNT; offset++) {
+		int16_t index = (int16_t)((current_pos + step * offset +
+					   APP_SCREEN_PAGE_COUNT * 2) %
+					  APP_SCREEN_PAGE_COUNT);
+		uint8_t candidate = order[index];
+
+		if (screen_config_page_is_enabled(candidate)) {
+			screen_app_set_page(candidate);
+			return;
+		}
+	}
 }
 
 static bool is_counted_key(const struct zmk_keycode_state_changed *ev)

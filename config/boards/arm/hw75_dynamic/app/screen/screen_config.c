@@ -17,6 +17,11 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define SCREEN_SETTINGS_SUBTREE "app/screen"
 
+struct app_screen_pages {
+	uint8_t order[APP_SCREEN_PAGE_COUNT];
+	uint8_t disabled[APP_SCREEN_PAGE_COUNT];
+};
+
 static struct k_spinlock config_lock;
 static struct app_screen_config current_config = {
 	.long_press_ms = APP_SCREEN_LONG_PRESS_MS_DEFAULT,
@@ -25,6 +30,10 @@ static struct app_screen_config current_config = {
 };
 static uint8_t current_page = APP_SCREEN_PAGE_FUNCTIONS;
 static uint8_t current_language = APP_SCREEN_LANGUAGE_DEFAULT;
+static struct app_screen_pages current_pages = {
+	.order = { APP_SCREEN_PAGE_FUNCTIONS, APP_SCREEN_PAGE_VU, APP_SCREEN_PAGE_PET },
+	.disabled = { 0 },
+};
 
 static uint16_t clamp_u16(uint16_t value, uint16_t min, uint16_t max)
 {
@@ -35,6 +44,78 @@ static uint16_t clamp_u16(uint16_t value, uint16_t min, uint16_t max)
 		return max;
 	}
 	return value;
+}
+
+static bool pages_valid(const struct app_screen_pages *pages)
+{
+	uint32_t seen = 0;
+	uint8_t disabled_count = 0;
+
+	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
+		uint8_t page = pages->order[i];
+
+		if (page >= APP_SCREEN_PAGE_COUNT || (seen & (1U << page)) != 0) {
+			return false;
+		}
+		seen |= (1U << page);
+	}
+
+	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
+		if (pages->disabled[i] > 1) {
+			return false;
+		}
+		disabled_count += pages->disabled[i];
+	}
+
+	return disabled_count < APP_SCREEN_PAGE_COUNT;
+}
+
+static int pages_build(const uint8_t *order, uint8_t order_count, const uint8_t *disabled,
+		       uint8_t disabled_count, struct app_screen_pages *out)
+{
+	struct app_screen_pages next;
+
+	if (order == NULL || order_count != APP_SCREEN_PAGE_COUNT ||
+	    disabled_count > APP_SCREEN_PAGE_COUNT ||
+	    (disabled_count > 0 && disabled == NULL)) {
+		return -EINVAL;
+	}
+
+	memset(&next, 0, sizeof(next));
+	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
+		if (order[i] >= APP_SCREEN_PAGE_COUNT) {
+			return -EINVAL;
+		}
+		next.order[i] = order[i];
+	}
+
+	for (uint8_t i = 0; i < disabled_count; i++) {
+		uint8_t page = disabled[i];
+
+		if (page >= APP_SCREEN_PAGE_COUNT || next.disabled[page]) {
+			return -EINVAL;
+		}
+		next.disabled[page] = 1;
+	}
+
+	if (!pages_valid(&next)) {
+		return -EINVAL;
+	}
+
+	*out = next;
+	return 0;
+}
+
+static uint8_t pages_first_enabled(const struct app_screen_pages *pages)
+{
+	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
+		uint8_t page = pages->order[i];
+
+		if (!pages->disabled[page]) {
+			return page;
+		}
+	}
+	return APP_SCREEN_PAGE_FUNCTIONS;
 }
 
 static bool config_valid(const struct app_screen_config *cfg)
@@ -121,6 +202,10 @@ int screen_config_page_set(uint8_t page)
 	}
 
 	k_spinlock_key_t key = k_spin_lock(&config_lock);
+	if (current_pages.disabled[page]) {
+		k_spin_unlock(&config_lock, key);
+		return -EINVAL;
+	}
 	bool unchanged = (current_page == page);
 	current_page = page;
 	k_spin_unlock(&config_lock, key);
@@ -135,6 +220,100 @@ int screen_config_page_set(uint8_t page)
 	}
 
 	return ret;
+}
+
+void screen_config_page_order_get(uint8_t *order)
+{
+	k_spinlock_key_t key = k_spin_lock(&config_lock);
+
+	memcpy(order, current_pages.order, sizeof(current_pages.order));
+
+	k_spin_unlock(&config_lock, key);
+}
+
+uint8_t screen_config_page_disabled_get(uint8_t *disabled)
+{
+	uint8_t count = 0;
+	k_spinlock_key_t key = k_spin_lock(&config_lock);
+
+	for (uint8_t page = 0; page < APP_SCREEN_PAGE_COUNT; page++) {
+		if (current_pages.disabled[page]) {
+			disabled[count++] = page;
+		}
+	}
+
+	k_spin_unlock(&config_lock, key);
+	return count;
+}
+
+bool screen_config_page_is_enabled(uint8_t page)
+{
+	if (page >= APP_SCREEN_PAGE_COUNT) {
+		return false;
+	}
+
+	k_spinlock_key_t key = k_spin_lock(&config_lock);
+	bool enabled = !current_pages.disabled[page];
+
+	k_spin_unlock(&config_lock, key);
+	return enabled;
+}
+
+int screen_config_pages_validate(const uint8_t *order, uint8_t order_count,
+				 const uint8_t *disabled, uint8_t disabled_count)
+{
+	struct app_screen_pages pages;
+
+	return pages_build(order, order_count, disabled, disabled_count, &pages);
+}
+
+int screen_config_pages_set(const uint8_t *order, uint8_t order_count,
+			    const uint8_t *disabled, uint8_t disabled_count)
+{
+	struct app_screen_pages next;
+	int ret;
+
+	ret = pages_build(order, order_count, disabled, disabled_count, &next);
+	if (ret != 0) {
+		return ret;
+	}
+
+	k_spinlock_key_t key = k_spin_lock(&config_lock);
+	bool pages_changed = memcmp(&current_pages, &next, sizeof(next)) != 0;
+	uint8_t next_page = current_page;
+
+	if (current_page >= APP_SCREEN_PAGE_COUNT || next.disabled[current_page]) {
+		next_page = pages_first_enabled(&next);
+	}
+
+	bool page_changed = next_page != current_page;
+	if (page_changed) {
+		current_page = next_page;
+	}
+	if (pages_changed) {
+		current_pages = next;
+	}
+	k_spin_unlock(&config_lock, key);
+
+	if (pages_changed) {
+		ret = settings_save_one(SCREEN_SETTINGS_SUBTREE "/pages", &next,
+					sizeof(next));
+		if (ret != 0) {
+			LOG_ERR("Failed saving screen pages: %d", ret);
+			return ret;
+		}
+	}
+
+	if (page_changed) {
+		ret = settings_save_one(SCREEN_SETTINGS_SUBTREE "/page", &next_page,
+					sizeof(next_page));
+		if (ret != 0) {
+			LOG_ERR("Failed saving screen page: %d", ret);
+			return ret;
+		}
+	}
+
+	return 0;
 }
 
 uint8_t screen_config_language_get(void)
@@ -184,13 +363,13 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 
 		if (len != sizeof(loaded)) {
 			LOG_ERR("Invalid screen config size: %d", len);
-			return -EINVAL;
+			return 0;
 		}
 
 		int ret = read_cb(cb_arg, &loaded, sizeof(loaded));
 		if (ret < 0) {
 			LOG_ERR("Failed reading screen config: %d", ret);
-			return ret;
+			return 0;
 		}
 
 		if (config_valid(&loaded)) {
@@ -209,13 +388,13 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 
 		if (len != sizeof(loaded)) {
 			LOG_ERR("Invalid screen page size: %d", len);
-			return -EINVAL;
+			return 0;
 		}
 
 		int ret = read_cb(cb_arg, &loaded, sizeof(loaded));
 		if (ret < 0) {
 			LOG_ERR("Failed reading screen page: %d", ret);
-			return ret;
+			return 0;
 		}
 
 		if (loaded < APP_SCREEN_PAGE_COUNT) {
@@ -254,6 +433,31 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 		return 0;
 	}
 
+	if (settings_name_steq(name, "pages", &next) && !next) {
+		struct app_screen_pages loaded_pages;
+
+		if (len != sizeof(loaded_pages)) {
+			LOG_ERR("Invalid screen pages size: %d", len);
+			return 0;
+		}
+
+		int ret = read_cb(cb_arg, &loaded_pages, sizeof(loaded_pages));
+		if (ret < 0) {
+			LOG_ERR("Failed reading screen pages: %d", ret);
+			return 0;
+		}
+
+		if (pages_valid(&loaded_pages)) {
+			k_spinlock_key_t key = k_spin_lock(&config_lock);
+			current_pages = loaded_pages;
+			k_spin_unlock(&config_lock, key);
+		} else {
+			LOG_ERR("Invalid screen pages layout");
+		}
+
+		return 0;
+	}
+
 	return -ENOENT;
 }
 
@@ -271,6 +475,23 @@ static int screen_config_init(const struct device *dev)
 					   NULL);
 	if (ret != 0) {
 		LOG_ERR("Failed to load screen settings: %d", ret);
+	}
+
+	k_spinlock_key_t key = k_spin_lock(&config_lock);
+	bool page_invalid = current_page >= APP_SCREEN_PAGE_COUNT ||
+			    current_pages.disabled[current_page];
+	uint8_t fixed_page = page_invalid ? pages_first_enabled(&current_pages) : current_page;
+	if (page_invalid) {
+		current_page = fixed_page;
+	}
+	k_spin_unlock(&config_lock, key);
+
+	if (page_invalid) {
+		ret = settings_save_one(SCREEN_SETTINGS_SUBTREE "/page", &fixed_page,
+					sizeof(fixed_page));
+		if (ret != 0) {
+			LOG_ERR("Failed saving corrected screen page: %d", ret);
+		}
 	}
 
 	return 0;

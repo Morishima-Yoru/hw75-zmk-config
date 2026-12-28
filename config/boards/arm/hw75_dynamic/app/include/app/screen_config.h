@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 enum app_screen_page {
@@ -52,6 +53,14 @@ int screen_config_set(const struct app_screen_config *cfg);
 
 uint8_t screen_config_page_get(void);
 int screen_config_page_set(uint8_t page);
+
+void screen_config_page_order_get(uint8_t *order);
+uint8_t screen_config_page_disabled_get(uint8_t *disabled);
+bool screen_config_page_is_enabled(uint8_t page);
+int screen_config_pages_validate(const uint8_t *order, uint8_t order_count,
+				 const uint8_t *disabled, uint8_t disabled_count);
+int screen_config_pages_set(const uint8_t *order, uint8_t order_count,
+			    const uint8_t *disabled, uint8_t disabled_count);
 
 uint8_t screen_config_language_get(void);
 int screen_config_language_set(uint8_t language);
