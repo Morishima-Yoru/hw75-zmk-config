@@ -10,6 +10,10 @@ config HW75_USB_COMM
 
 if HW75_USB_COMM
 
+config HW75_USB_COMM_THREAD_STACK_SIZE
+	int
+	default 2048
+
 config HW75_USB_COMM_MAX_TX_MESSAGE_SIZE
 	int
 	default 4096
