@@ -93,6 +93,7 @@ message Version
 		optional bool screen_vu_style = 11;
 		optional bool screen_language = 12;
 		optional bool knob_keybind = 13;
+		optional bool rgb_indicator_effect = 14;
 	}
 }
 
@@ -202,10 +203,10 @@ message RgbState
 message RgbIndicator
 {
 	optional bool enable = 1;
-	optional uint32 brightness_active = 2;
-	optional uint32 brightness_inactive = 3;
+	optional uint32 brightness = 2;
 	optional uint32 hue = 4;
 	optional uint32 saturation = 5;
+	optional RgbState.Effect effect = 6;
 }
 
 message EinkImage
