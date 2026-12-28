@@ -13,78 +13,51 @@
 #include <dt-bindings/zmk/mouse.h>
 
 / {
-	macros {
-		tasks_forward: tasks-forward {
-			label = "TAKS_FORWARD";
-			compatible = "zmk,behavior-macro";
-			#binding-cells = <0>;
-			bindings = <&macro_press   &kp LALT>,
-				   <&macro_tap     &kp TAB>,
-				   <&macro_release &kp LALT>;
-		};
-
-		tasks_backward: tasks-backward {
-			label = "TAKS_BACKWARD";
-			compatible = "zmk,behavior-macro";
-			#binding-cells = <0>;
-			bindings = <&macro_press   &kp LALT>,
-				   <&macro_press   &kp LSHIFT>,
-				   <&macro_tap     &kp TAB>,
-				   <&macro_release &kp LSHIFT>,
-				   <&macro_release &kp LALT>;
-		};
-	};
-
-	behaviors {
-		switch_tasks: switch-tasks {
-			compatible = "zmk,behavior-sensor-rotate";
-			label = "SWITCH_TASKS";
-			#sensor-binding-cells = <0>;
-			bindings = <&tasks_forward>, <&tasks_backward>;
-		};
-	};
-
 	keymap {
 		compatible = "zmk,keymap-ext", "zmk,keymap";
 
-		volume {
-			label = "Volume";
-			icon = [EF 86 AE];
-			bindings = <&lvkp LV_KEY_PREV &lvkp LV_KEY_NEXT>;
-			sensor-bindings = <&inc_dec_kp C_VOL_UP C_VOL_DN>;
-		};
-
-		scroll {
-			label = "Scroll";
-			icon = [EF 86 8A];
+		keybind_1 {
+			label = "Keybind 1";
+			icon = [EF 84 9C];
+			keybind;
 			bindings = <&trans &trans>;
-			sensor-bindings = <&inc_dec_mw MW_DN(1) MW_UP(1)>;
+			sensor-bindings = <&keybind_rotate 1 0>;
 		};
 
-		tasks {
-			label = "Tasks";
-			icon = [EF 85 9E];
+		keybind_2 {
+			label = "Keybind 2";
+			icon = [EF 84 9C];
+			keybind;
 			bindings = <&trans &trans>;
-			sensor-bindings = <&switch_tasks>;
-			profile = <&profile_spring>;
+			sensor-bindings = <&keybind_rotate 1 0>;
 		};
 
-		arrow_vertical {
-			label = "Up/Down";
-			icon = [EF 86 93];
+		keybind_3 {
+			label = "Keybind 3";
+			icon = [EF 84 9C];
+			keybind;
 			bindings = <&trans &trans>;
-			sensor-bindings = <&inc_dec_kp UP DOWN>;
+			sensor-bindings = <&keybind_rotate 1 0>;
 		};
 
-		arrow_horizontal {
-			label = "Left/Right";
-			icon = [EF 86 9C];
+		keybind_4 {
+			label = "Keybind 4";
+			icon = [EF 84 9C];
+			keybind;
 			bindings = <&trans &trans>;
-			sensor-bindings = <&inc_dec_kp LEFT RIGHT>;
+			sensor-bindings = <&keybind_rotate 1 0>;
 		};
 
-		keybind {
-			label = "Keybind";
+		keybind_5 {
+			label = "Keybind 5";
+			icon = [EF 84 9C];
+			keybind;
+			bindings = <&trans &trans>;
+			sensor-bindings = <&keybind_rotate 1 0>;
+		};
+
+		keybind_6 {
+			label = "Keybind 6";
 			icon = [EF 84 9C];
 			keybind;
 			bindings = <&trans &trans>;

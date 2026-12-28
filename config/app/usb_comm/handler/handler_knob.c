@@ -4,6 +4,8 @@
  */
 
 #include <arm_math.h>
+#include <stdint.h>
+#include <string.h>
 
 #include "handler.h"
 #include "usb_comm.pb.h"
@@ -55,21 +57,11 @@ static bool handle_motor_get_state(const usb_comm_MessageH2D *h2d, usb_comm_Mess
 USB_COMM_HANDLER_DEFINE(usb_comm_Action_MOTOR_GET_STATE, usb_comm_MessageD2H_motor_state_tag,
 			handle_motor_get_state);
 
-static bool write_string(pb_ostream_t *stream, const pb_field_t *field, void *const *arg)
-{
-	char *str = *arg;
-	if (!pb_encode_tag_for_field(stream, field)) {
-		return false;
-	}
-	return pb_encode_string(stream, (uint8_t *)str, strlen(str));
-}
-
 static bool write_prefs(pb_ostream_t *stream, const pb_field_t *field, void *const *arg)
 {
 	const struct knob_pref *prefs;
-	const char **names;
 	const uint8_t *order = knob_app_get_layer_order();
-	int layers = knob_app_get_prefs(&prefs, &names);
+	int layers = knob_app_get_prefs(&prefs, NULL);
 	if (!layers) {
 		return false;
 	}
@@ -88,8 +80,11 @@ static bool write_prefs(pb_ostream_t *stream, const pb_field_t *field, void *con
 		enum knob_function_kind kind = knob_app_get_function_kind(i);
 
 		pref.layer_id = i;
-		pref.layer_name.funcs.encode = write_string;
-		pref.layer_name.arg = (void *)names[i];
+		strncpy(pref.layer_name, prefs[i].label, sizeof(pref.layer_name) - 1);
+		pref.layer_name[sizeof(pref.layer_name) - 1] = '\0';
+		pref.has_layer_name = true;
+		pref.icon = prefs[i].icon;
+		pref.has_icon = true;
 		pref.active = prefs[i].active;
 		pref.mode = (usb_comm_KnobConfig_Mode)prefs[i].mode;
 		pref.has_mode = true;
@@ -208,8 +203,10 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 	const usb_comm_KnobConfig_Pref *req = &h2d->payload.knob_pref;
 	usb_comm_KnobConfig_Pref *res = &d2h->payload.knob_pref;
 	const struct knob_pref *pref;
-	const struct knob_pref *all_prefs;
-	const char **names;
+
+	if (req->layer_id >= knob_app_layer_count()) {
+		return false;
+	}
 
 	if (req->active) {
 		pref = knob_app_get_pref(req->layer_id);
@@ -219,27 +216,50 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 
 		struct knob_pref next;
 		memcpy(&next, pref, sizeof(next));
-
 		next.active = req->active;
+
 		if (req->has_mode) {
+			if (req->mode > usb_comm_KnobConfig_Mode_SWITCH) {
+				return false;
+			}
 			next.mode = (enum knob_mode)req->mode;
-			if (req->mode > 0 && req->mode < ARRAY_SIZE(default_torque_limits)) {
+			if (req->mode > 0) {
 				next.torque_limit = default_torque_limits[req->mode];
 			}
 		}
 		if (req->has_ppr) {
-			next.ppr = req->ppr;
+			if (req->ppr == 0 || req->ppr > INT32_MAX) {
+				return false;
+			}
+			next.ppr = (int)req->ppr;
 		}
 		if (req->has_torque_limit) {
 			next.torque_limit = req->torque_limit;
 		}
-		if (knob_app_get_function_kind(req->layer_id) == KNOB_FUNCTION_KEYBIND) {
-			if (req->has_key_up) {
-				next.key_up = req->key_up;
+		if (req->has_layer_name) {
+			if (!knob_app_label_valid(req->layer_name)) {
+				return false;
 			}
-			if (req->has_key_down) {
-				next.key_down = req->key_down;
+			memset(next.label, 0, sizeof(next.label));
+			strncpy(next.label, req->layer_name, sizeof(next.label) - 1);
+		}
+		if (req->has_icon) {
+			if (!knob_app_icon_valid(req->icon)) {
+				return false;
 			}
+			next.icon = req->icon;
+		}
+		if (req->has_key_up) {
+			if (!knob_app_keycode_valid(req->key_up)) {
+				return false;
+			}
+			next.key_up = req->key_up;
+		}
+		if (req->has_key_down) {
+			if (!knob_app_keycode_valid(req->key_down)) {
+				return false;
+			}
+			next.key_down = req->key_down;
 		}
 
 		knob_app_set_pref(req->layer_id, &next);
@@ -247,37 +267,35 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 		knob_app_reset_pref(req->layer_id);
 	}
 
-	{
-		pref = knob_app_get_pref(req->layer_id);
-		if (pref == NULL) {
-			return false;
-		}
+	pref = knob_app_get_pref(req->layer_id);
+	if (pref == NULL) {
+		return false;
+	}
 
-		knob_app_get_prefs(&all_prefs, &names);
-		res->layer_id = req->layer_id;
-		if (names != NULL && names[req->layer_id] != NULL) {
-			res->layer_name.funcs.encode = write_string;
-			res->layer_name.arg = (void *)names[req->layer_id];
-		}
-		res->active = pref->active;
-		res->mode = (usb_comm_KnobConfig_Mode)pref->mode;
-		res->has_mode = true;
-		res->ppr = pref->ppr;
-		res->has_ppr = true;
-		res->torque_limit = pref->torque_limit;
-		res->has_torque_limit = true;
-		res->disabled = knob_app_is_layer_disabled(req->layer_id);
-		res->has_disabled = true;
+	res->layer_id = req->layer_id;
+	strncpy(res->layer_name, pref->label, sizeof(res->layer_name) - 1);
+	res->layer_name[sizeof(res->layer_name) - 1] = '\0';
+	res->has_layer_name = true;
+	res->icon = pref->icon;
+	res->has_icon = true;
+	res->active = pref->active;
+	res->mode = (usb_comm_KnobConfig_Mode)pref->mode;
+	res->has_mode = true;
+	res->ppr = pref->ppr;
+	res->has_ppr = true;
+	res->torque_limit = pref->torque_limit;
+	res->has_torque_limit = true;
+	res->disabled = knob_app_is_layer_disabled(req->layer_id);
+	res->has_disabled = true;
 
-		enum knob_function_kind kind = knob_app_get_function_kind(req->layer_id);
-		res->kind = (usb_comm_KnobConfig_Pref_Kind)kind;
-		res->has_kind = true;
-		if (kind == KNOB_FUNCTION_KEYBIND) {
-			res->key_up = pref->key_up;
-			res->has_key_up = true;
-			res->key_down = pref->key_down;
-			res->has_key_down = true;
-		}
+	enum knob_function_kind kind = knob_app_get_function_kind(req->layer_id);
+	res->kind = (usb_comm_KnobConfig_Pref_Kind)kind;
+	res->has_kind = true;
+	if (kind == KNOB_FUNCTION_KEYBIND) {
+		res->key_up = pref->key_up;
+		res->has_key_up = true;
+		res->key_down = pref->key_down;
+		res->has_key_down = true;
 	}
 
 	return true;

@@ -5,7 +5,7 @@
 
 / {
 	behaviors {
-		/omit-if-no-ref/ lvkp: behavior_lvgl_key_press {
+		lvkp: behavior_lvgl_key_press {
 			compatible = "zmk,behavior-lvgl-key-press";
 			label = "LV_KEY_PRESS";
 			#binding-cells = <1>;

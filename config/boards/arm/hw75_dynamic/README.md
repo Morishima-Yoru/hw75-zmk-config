@@ -21,10 +21,11 @@ HW-75 Dynamic
 
 ### 旋鈕功能設定
 
-- 旋鈕功能集中由 keymap 的 layer 定義，並可透過 VIA 的 Dynamic 頁面以拖曳方式調整啟用順序或停用（`KNOB_SET_LAYOUT`，version feature `knob_layout`）；設定會保存於 `app/knob/layout`。舊版 5 功能 layout 會自動遷移為 6 功能。
-- 新增的 `keybind` layer（keymap 中標記 `keybind;`）是動態按鍵功能：滾輪順時針／逆時針分別送出 `key_up`／`key_down` 鍵碼（`KNOB_UPDATE_PREF` fields 8/9，feature `knob_keybind`）。`keybind` 預設停用，拖曳到啟用清單後即可在 OLED 上選擇，並與其他旋鈕功能共用 Mode、PPR、Torque 設定。
-- Keybind 接受 QMK 基本鍵碼、修飾鍵／修飾鍵組合（例如 `LCTL(KC_C)`），以及常見媒體鍵、音量鍵與亮度鍵；其他進階鍵碼會被忽略。
-- OLED 顯示的 layer 名稱取自 keymap 的 `label`。`zfull_9` 字型已包含可列印 ASCII，因此可直接使用英文名稱；若使用中文，字元需存在於 `app/screen/strings.csv` 才會被加入字型子集。
+- 旋鈕功能集中由 keymap 的 6 個 `keybind` layer 定義；所有 slot 都是動態按鍵功能：滾輪順時針／逆時針分別送出 `key_up`／`key_down` 鍵碼（`KNOB_UPDATE_PREF` fields 8/9，feature `knob_dynamic_keybind`）。預設只啟用 slot 1，其餘可透過 VIA 的 Dynamic 頁面拖曳啟用或調整順序（`KNOB_SET_LAYOUT`，feature `knob_layout`）；設定保存於 `app/knob/layout`。
+- 每個 slot 可自訂 `label`（最多 31 bytes UTF-8）與 `icon`（Unicode codepoint `0xF101`–`0xF1B4`，`KNOB_UPDATE_PREF` fields 2/11）；OLED 會即時以對應 icon 顯示，圖示字型已包含完整 180 個 glyph。
+- Keybind 接受 QMK 基本鍵碼、修飾鍵／修飾鍵組合（例如 `LCTL(KC_C)`）、常見媒體鍵、音量鍵與亮度鍵，以及 QMK 滑鼠鍵（游標移動、按鈕 1–8、垂直滾輪；相容 VIA v10/v12 與預設鍵碼範圍）。
+- 舊版 layout（v1 5 功能、v2 6 功能）與舊版 prefs 會自動遷移；舊 v2 只保留一個啟用的 Keybind slot，避免重複功能。
+- 每個 slot 的 Mode、PPR、Torque 設定同樣會保存於 `app/knob/prefs`。
 
 ### 环境准备
 

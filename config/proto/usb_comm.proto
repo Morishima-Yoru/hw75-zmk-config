@@ -93,6 +93,7 @@ message Version
 		optional bool screen_vu_style = 11;
 		optional bool screen_language = 12;
 		optional bool knob_keybind = 13;
+		optional bool knob_dynamic_keybind = 16;
 	}
 }
 
@@ -133,7 +134,7 @@ message KnobConfig
 	message Pref
 	{
 		required uint32 layer_id = 1;
-		optional string layer_name = 2;
+		optional string layer_name = 2 [(nanopb).max_size = 32];
 		required bool active = 3;
 		optional Mode mode = 4;
 		optional uint32 ppr = 5;
@@ -142,6 +143,7 @@ message KnobConfig
 		optional uint32 key_up = 8;
 		optional uint32 key_down = 9;
 		optional Kind kind = 10;
+		optional uint32 icon = 11;
 
 		enum Kind
 		{
