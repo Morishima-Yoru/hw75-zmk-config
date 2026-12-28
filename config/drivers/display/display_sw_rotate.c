@@ -15,8 +15,15 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define BITS_PER_ITEM 8
 
+/* Run after the display controller drivers to keep the panel blank during startup. */
+#define SW_ROTATE_INIT_PRIORITY 86
+
+BUILD_ASSERT(CONFIG_DISPLAY_INIT_PRIORITY < SW_ROTATE_INIT_PRIORITY,
+	     "sw_rotate must initialize after the display controllers");
+
 struct sw_rotate_data {
 	uint8_t *buffer;
+	bool startup_hidden;
 };
 
 struct sw_rotate_config {
@@ -25,6 +32,7 @@ struct sw_rotate_config {
 	uint16_t dst_height;
 	uint16_t src_width;
 	uint16_t src_height;
+	uint8_t reveal_contrast;
 };
 
 static int sw_rotate_blanking_on(const struct device *dev)
@@ -37,6 +45,11 @@ static int sw_rotate_blanking_on(const struct device *dev)
 static int sw_rotate_blanking_off(const struct device *dev)
 {
 	const struct sw_rotate_config *config = dev->config;
+	const struct sw_rotate_data *data = dev->data;
+
+	if (data->startup_hidden) {
+		return 0;
+	}
 
 	return display_blanking_off(config->dst);
 }
@@ -76,7 +89,16 @@ static int sw_rotate_write(const struct device *dev, const uint16_t x, const uin
 
 	const uint16_t dst_x = config->dst_width - y - desc->height;
 	const uint16_t dst_y = x;
-	return display_write(config->dst, dst_x, dst_y, &desc_rot, data->buffer);
+	int ret = display_write(config->dst, dst_x, dst_y, &desc_rot, data->buffer);
+
+	if (ret == 0 && data->startup_hidden && x == 0 && y == 0 &&
+	    desc->width == config->src_width && desc->height == config->src_height) {
+		data->startup_hidden = false;
+		display_set_contrast(config->dst, config->reveal_contrast);
+		display_blanking_off(config->dst);
+	}
+
+	return ret;
 }
 
 static int sw_rotate_read(const struct device *dev, const uint16_t x, const uint16_t y,
@@ -139,6 +161,7 @@ static int sw_rotate_set_orientation(const struct device *dev,
 static int sw_rotate_init(const struct device *dev)
 {
 	const struct sw_rotate_config *config = dev->config;
+	struct sw_rotate_data *data = dev->data;
 
 	if (config->src_width != config->dst_height) {
 		LOG_ERR("%s: width (%d) should be the same with the height of device %s (%d)",
@@ -150,6 +173,18 @@ static int sw_rotate_init(const struct device *dev)
 		LOG_ERR("%s: height (%d) should be the same with the width of device %s (%d)",
 			dev->name, config->src_height, config->dst->name, config->dst_width);
 		return -EINVAL;
+	}
+
+	data->startup_hidden = config->reveal_contrast != 0;
+
+	if (data->startup_hidden) {
+		display_set_contrast(config->dst, 0);
+
+		int err = display_blanking_on(config->dst);
+
+		if (err < 0) {
+			LOG_ERR("Failed to blank display during init: %d", err);
+		}
 	}
 
 	LOG_DBG("Bond display %s (%d x %d)", config->dst->name, config->dst_width,
@@ -187,9 +222,10 @@ static const struct display_driver_api sw_rotate_api = {
 		.dst_height = DT_INST_PROP_BY_PHANDLE(n, display, height),                         \
 		.src_width = DT_INST_PROP(n, width),                                               \
 		.src_height = DT_INST_PROP(n, height),                                             \
+		.reveal_contrast = DT_INST_PROP_OR(n, reveal_contrast, 0),                         \
 	};                                                                                         \
                                                                                                    \
 	DEVICE_DT_INST_DEFINE(n, sw_rotate_init, NULL, &sw_rotate_data_##n, &sw_rotate_config_##n, \
-			      POST_KERNEL, CONFIG_DISPLAY_INIT_PRIORITY, &sw_rotate_api);
+			      POST_KERNEL, SW_ROTATE_INIT_PRIORITY, &sw_rotate_api);
 
 DT_INST_FOREACH_STATUS_OKAY(SW_ROTATE_INIT)

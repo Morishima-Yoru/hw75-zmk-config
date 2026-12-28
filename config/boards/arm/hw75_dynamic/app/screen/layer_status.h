@@ -8,4 +8,3 @@
 #include <lvgl.h>
 
 int layer_status_init(lv_obj_t *parent, lv_group_t *group);
-void layer_status_refresh_language(void);

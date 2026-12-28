@@ -8,6 +8,7 @@
 
 #include <app/screen_app.h>
 #include <app/screen_config.h>
+#include <app/screen_power.h>
 #include <app/vu_meter.h>
 #include <app/vu_style.h>
 
@@ -92,6 +93,10 @@ static bool handle_screen_set_config(const usb_comm_MessageH2D *h2d, usb_comm_Me
 		return false;
 	}
 
+	if (cfg_changed) {
+		screen_power_note_activity();
+	}
+
 	if (req->has_page) {
 		screen_app_set_page((uint8_t)req->page);
 	}
@@ -132,6 +137,7 @@ static bool handle_screen_set_vu_style(const usb_comm_MessageH2D *h2d,
 	}
 
 	vu_meter_on_style_changed();
+	screen_power_note_activity();
 	return true;
 }
 

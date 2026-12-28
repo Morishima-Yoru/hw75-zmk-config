@@ -15,3 +15,7 @@ properties:
   buffer-lines:
     type: int
     default: 32
+
+  reveal-contrast:
+    type: int
+    description: Contrast applied after the first full frame has been written.

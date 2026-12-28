@@ -19,7 +19,6 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/events/layer_state_changed.h>
 
 #include <app/events/knob_layout_changed.h>
-#include <app/ui_text.h>
 
 #include "icons.h"
 
@@ -38,25 +37,17 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #define LAYER_CHILD_LEN(node) 1 +
 #define KEYMAP_LAYERS_NUM (DT_FOREACH_CHILD(KEYMAP_NODE, LAYER_CHILD_LEN) 0)
 
-#define LAYER_LABEL(node)                                                                          \
-	COND_CODE_0(DT_NODE_HAS_PROP(node, label), (NULL), (DT_PROP(node, label))),
-
 #define LAYER_ICON(node) COND_CODE_0(DT_NODE_HAS_PROP(node, icon), (NULL), (DT_PROP(node, icon))),
 
 LV_FONT_DECLARE(mono_19);
 LV_FONT_DECLARE(zfull_12);
 
-static const char *layer_names[KEYMAP_LAYERS_NUM] = { DT_FOREACH_CHILD(KEYMAP_NODE, LAYER_LABEL) };
 static const char layer_icons[KEYMAP_LAYERS_NUM][4] = { DT_FOREACH_CHILD(KEYMAP_NODE, LAYER_ICON) };
 
-static lv_obj_t *layer_name;
 static lv_obj_t *layer_list;
 static lv_group_t *layer_group;
 static lv_obj_t *layer_items[KEYMAP_LAYERS_NUM] = {};
-static uint8_t current_layer;
-static bool layer_valid;
 
-static lv_style_t st_name;
 static lv_style_t st_list;
 static lv_style_t st_item;
 static lv_style_t st_item_focused;
@@ -83,21 +74,9 @@ static void update_layer_status(struct layer_status_state *state)
 		return;
 	}
 
-	current_layer = index;
-	layer_valid = true;
-	lv_label_set_text(layer_name, ui_text_layer_name(layer_names[index]));
 	if (layer_items[index] != NULL) {
 		lv_group_focus_obj(layer_items[index]);
 	}
-}
-
-void layer_status_refresh_language(void)
-{
-	if (layer_name == NULL || !layer_valid || current_layer >= KEYMAP_LAYERS_NUM) {
-		return;
-	}
-
-	lv_label_set_text(layer_name, ui_text_layer_name(layer_names[current_layer]));
 }
 
 static void layer_status_update_cb(struct layer_status_state state)
@@ -194,11 +173,6 @@ ZMK_SUBSCRIPTION(layer_layout_subscription, app_knob_layout_changed);
 
 int layer_status_init(lv_obj_t *parent, lv_group_t *group)
 {
-	lv_style_init(&st_name);
-	lv_style_set_pad_ver(&st_name, 4);
-	lv_style_set_text_font(&st_name, &zfull_12);
-	lv_style_set_text_align(&st_name, LV_TEXT_ALIGN_CENTER);
-
 	lv_style_init(&st_list);
 	lv_style_set_flex_grow(&st_list, 1);
 
@@ -218,10 +192,6 @@ int layer_status_init(lv_obj_t *parent, lv_group_t *group)
 	lv_obj_t *cont = lv_obj_create(parent);
 	lv_obj_set_size(cont, LV_PCT(100), LV_PCT(100));
 	lv_obj_set_flex_flow(cont, LV_FLEX_FLOW_COLUMN);
-
-	lv_obj_t *name = layer_name = lv_label_create(cont);
-	lv_obj_add_style(name, &st_name, LV_PART_MAIN);
-	lv_obj_set_size(name, LV_PCT(100), LV_SIZE_CONTENT);
 
 	lv_obj_t *list = layer_list = lv_list_create(cont);
 	lv_obj_add_style(list, &st_list, LV_PART_MAIN);

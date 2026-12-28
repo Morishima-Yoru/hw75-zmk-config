@@ -5,6 +5,7 @@
 
 #include <app/screen_app.h>
 #include <app/screen_config.h>
+#include <app/screen_power.h>
 
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
@@ -47,7 +48,6 @@ static void language_refresh_work_cb(struct k_work *work)
 		return;
 	}
 
-	layer_status_refresh_language();
 	knob_status_refresh_language();
 }
 
@@ -127,6 +127,7 @@ void screen_app_init(lv_obj_t *parent, lv_group_t *group)
 	screen_ready = true;
 	applied_page = APP_SCREEN_PAGE_COUNT;
 	screen_app_apply_page(screen_config_page_get());
+	screen_power_init();
 }
 
 void screen_app_set_page(uint8_t page)
@@ -136,6 +137,7 @@ void screen_app_set_page(uint8_t page)
 	}
 
 	screen_config_page_set(page);
+	screen_power_note_activity();
 
 	if (!screen_ready || !zmk_display_is_initialized()) {
 		return;
@@ -151,6 +153,8 @@ uint8_t screen_app_get_page(void)
 
 void screen_app_refresh_language(void)
 {
+	screen_power_note_activity();
+
 	if (!screen_ready || !zmk_display_is_initialized()) {
 		return;
 	}
@@ -233,6 +237,8 @@ void screen_app_handle_key_typed(uint32_t count)
 	if (count == 0) {
 		return;
 	}
+
+	screen_power_note_activity();
 
 	uint8_t page = screen_config_page_get();
 
