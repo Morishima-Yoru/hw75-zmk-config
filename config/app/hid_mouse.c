@@ -177,7 +177,8 @@ bool hid_mouse_is_mouse_key(uint32_t qmk_code)
 {
 	struct hid_mouse_key key;
 
-	return hid_mouse_decode_key(qmk_code, &key);
+	return hid_mouse_decode_key(qmk_code, &key) &&
+	       key.action != HID_MOUSE_ACTION_UNSUPPORTED;
 }
 
 int hid_mouse_key_report(uint32_t qmk_code, bool pressed)

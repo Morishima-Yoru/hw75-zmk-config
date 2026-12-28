@@ -267,6 +267,12 @@ static void knob_app_migrate_layout(const uint8_t *order, const uint8_t *disable
 	uint8_t keep = 0;
 	bool found = false;
 
+	/* The legacy keybind slot is the only pre-v3 slot that emits keys. */
+	if (old_layers == KEYMAP_LAYERS_NUM && !disabled[KEYMAP_LAYERS_NUM - 1]) {
+		keep = KEYMAP_LAYERS_NUM - 1;
+		found = true;
+	}
+
 	for (uint8_t i = 0; i < old_layers; i++) {
 		uint8_t layer = order[i];
 
@@ -333,27 +339,20 @@ static void knob_app_store_loaded_pref(uint8_t target, bool active, enum knob_mo
 
 static void knob_app_load_prefs(const struct knob_pref *loader, size_t count)
 {
-	for (size_t i = 0; i < count; i++) {
+	for (size_t i = 0; i < count && i < KEYMAP_LAYERS_NUM; i++) {
 		if (!loader[i].active) {
 			continue;
 		}
 
-		int target = knob_app_find_layer_by_name(loader[i].name);
-		if (target < 0 && i < KEYMAP_LAYERS_NUM) {
-			target = (int)i;
-		}
-		if (target < 0) {
-			continue;
-		}
-
-		knob_app_store_loaded_pref((uint8_t)target, loader[i].active, loader[i].mode,
+		/* New-format prefs are stored in DT child order; names can truncate. */
+		knob_app_store_loaded_pref((uint8_t)i, loader[i].active, loader[i].mode,
 					   loader[i].ppr, loader[i].torque_limit,
 					   loader[i].key_up, loader[i].key_down, loader[i].label,
 					   loader[i].icon);
 
 		LOG_DBG("Loaded knob pref %d for layer %d \"%s\": mode=%d, ppr=%d, torque_limit=%.03f",
-			i, target, knob_prefs[target].name, knob_prefs[target].mode,
-			knob_prefs[target].ppr, knob_prefs[target].torque_limit);
+			i, (int)i, knob_prefs[i].label, knob_prefs[i].mode, knob_prefs[i].ppr,
+			knob_prefs[i].torque_limit);
 	}
 }
 
