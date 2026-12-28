@@ -1,0 +1,5 @@
+description: Dynamic keybind key press/release behavior
+
+compatible: "zmk,behavior-keybind-key-press"
+
+include: one_param.yaml

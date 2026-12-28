@@ -6,6 +6,7 @@
 #include <behaviors.dtsi>
 #include <behaviors/lvgl_key_press.dtsi>
 #include <behaviors/sensor_rotate_mouse_wheel.dtsi>
+#include <behaviors/keybind_rotate.dtsi>
 #include <dt-bindings/zmk/keys.h>
 #include <dt-bindings/zmk/rgb.h>
 #include <dt-bindings/zmk/lvgl.h>
@@ -80,6 +81,14 @@
 			icon = [EF 86 9C];
 			bindings = <&trans &trans>;
 			sensor-bindings = <&inc_dec_kp LEFT RIGHT>;
+		};
+
+		keybind {
+			label = "Keybind";
+			icon = [EF 84 9C];
+			keybind;
+			bindings = <&trans &trans>;
+			sensor-bindings = <&keybind_rotate 1 0>;
 		};
 	};
 };

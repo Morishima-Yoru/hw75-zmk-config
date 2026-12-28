@@ -23,6 +23,7 @@ static const struct layer_translation layer_translations[] = {
 	{"Tasks", STRING_LAYER_TASKS_ZH_HANT, STRING_LAYER_TASKS_ZH_HANS},
 	{"Up/Down", STRING_LAYER_ARROW_VER_ZH_HANT, STRING_LAYER_ARROW_VER_ZH_HANS},
 	{"Left/Right", STRING_LAYER_ARROW_HOR_ZH_HANT, STRING_LAYER_ARROW_HOR_ZH_HANS},
+	{"Keybind", STRING_LAYER_KEYBIND_ZH_HANT, STRING_LAYER_KEYBIND_ZH_HANS},
 };
 
 const char *ui_text_calibrating(void)

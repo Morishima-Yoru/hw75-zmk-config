@@ -1,0 +1,21 @@
+/*
+ * Copyright (c) 2022-2023 XiNGRZ
+ * SPDX-License-Identifier: MIT
+ */
+
+/ {
+	behaviors {
+		/omit-if-no-ref/ keybind_rotate: behavior_sensor_rotate_keybind {
+			compatible = "zmk,behavior-sensor-rotate-var";
+			label = "ENC_KEYBIND";
+			#sensor-binding-cells = <2>;
+			bindings = <&keybind_kp>, <&keybind_kp>;
+		};
+
+		/omit-if-no-ref/ keybind_kp: behavior_keybind_key_press {
+			compatible = "zmk,behavior-keybind-key-press";
+			label = "KEYBIND_KEY_PRESS";
+			#binding-cells = <1>;
+		};
+	};
+};

@@ -74,7 +74,6 @@ static bool write_prefs(pb_ostream_t *stream, const pb_field_t *field, void *con
 		return false;
 	}
 
-	usb_comm_KnobConfig_Pref pref = usb_comm_KnobConfig_Pref_init_zero;
 	for (int pos = 0; pos < layers; pos++) {
 		uint8_t i = order != NULL ? order[pos] : pos;
 		if (i >= layers) {
@@ -84,6 +83,9 @@ static bool write_prefs(pb_ostream_t *stream, const pb_field_t *field, void *con
 		if (!pb_encode_tag_for_field(stream, field)) {
 			return false;
 		}
+
+		usb_comm_KnobConfig_Pref pref = usb_comm_KnobConfig_Pref_init_zero;
+		enum knob_function_kind kind = knob_app_get_function_kind(i);
 
 		pref.layer_id = i;
 		pref.layer_name.funcs.encode = write_string;
@@ -97,6 +99,14 @@ static bool write_prefs(pb_ostream_t *stream, const pb_field_t *field, void *con
 		pref.has_torque_limit = true;
 		pref.disabled = knob_app_is_layer_disabled(i);
 		pref.has_disabled = true;
+		pref.kind = (usb_comm_KnobConfig_Pref_Kind)kind;
+		pref.has_kind = true;
+		if (kind == KNOB_FUNCTION_KEYBIND) {
+			pref.key_up = prefs[i].key_up;
+			pref.has_key_up = true;
+			pref.key_down = prefs[i].key_down;
+			pref.has_key_down = true;
+		}
 
 		if (!pb_encode_submessage(stream, usb_comm_KnobConfig_Pref_fields, &pref)) {
 			return false;
@@ -223,6 +233,14 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 		if (req->has_torque_limit) {
 			next.torque_limit = req->torque_limit;
 		}
+		if (knob_app_get_function_kind(req->layer_id) == KNOB_FUNCTION_KEYBIND) {
+			if (req->has_key_up) {
+				next.key_up = req->key_up;
+			}
+			if (req->has_key_down) {
+				next.key_down = req->key_down;
+			}
+		}
 
 		knob_app_set_pref(req->layer_id, &next);
 	} else {
@@ -250,6 +268,16 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 		res->has_torque_limit = true;
 		res->disabled = knob_app_is_layer_disabled(req->layer_id);
 		res->has_disabled = true;
+
+		enum knob_function_kind kind = knob_app_get_function_kind(req->layer_id);
+		res->kind = (usb_comm_KnobConfig_Pref_Kind)kind;
+		res->has_kind = true;
+		if (kind == KNOB_FUNCTION_KEYBIND) {
+			res->key_up = pref->key_up;
+			res->has_key_up = true;
+			res->key_down = pref->key_down;
+			res->has_key_down = true;
+		}
 	}
 
 	return true;

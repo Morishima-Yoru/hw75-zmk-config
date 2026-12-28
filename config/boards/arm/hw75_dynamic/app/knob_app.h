@@ -12,18 +12,27 @@
 
 #define KNOB_PREF_NAME_LEN 16
 
+enum knob_function_kind {
+	KNOB_FUNCTION_LAYER = 0,
+	KNOB_FUNCTION_KEYBIND = 1,
+};
+
 struct knob_pref {
 	bool active;
 	char name[KNOB_PREF_NAME_LEN];
 	enum knob_mode mode;
 	int ppr;
 	float torque_limit;
+	uint32_t key_up;
+	uint32_t key_down;
 };
 
 bool knob_app_get_demo(void);
 void knob_app_set_demo(bool demo);
 
 uint8_t knob_app_layer_count(void);
+enum knob_function_kind knob_app_get_function_kind(uint8_t layer_id);
+uint32_t knob_app_get_keybind_key(bool clockwise);
 bool knob_app_is_layer_disabled(uint8_t layer_id);
 const uint8_t *knob_app_get_layer_order(void);
 int knob_app_set_layout(const uint8_t *order, uint8_t order_count, const uint8_t *disabled,

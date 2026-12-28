@@ -20,12 +20,14 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define STRIP_CHOSEN          DT_CHOSEN(zmk_underglow)
 #define STRIP_INDICATOR_LABEL "STATUS"
+#define INDICATOR_DEFAULT_HUE 120
+#define INDICATOR_DEFAULT_SATURATION 100
+#define INDICATOR_SAVE_DEBOUNCE_MS 300
 
 #define RGB(R, G, B)  ((struct led_rgb){.r = (R), .g = (G), .b = (B)})
 #define BRI(rgb, bri) RGB(rgb.r *bri / 255, rgb.g * bri / 255, rgb.b * bri / 255)
 
-#define RED   (RGB(0xFF, 0x00, 0x00))
-#define GREEN (RGB(0x00, 0xFF, 0x00))
+#define RED (RGB(0xFF, 0x00, 0x00))
 
 static const struct device *led_strip;
 
@@ -33,18 +35,65 @@ static struct indicator_settings settings = {
 	.enable = true,
 	.brightness_active = CONFIG_HW75_INDICATOR_BRIGHTNESS_ACTIVE,
 	.brightness_inactive = CONFIG_HW75_INDICATOR_BRIGHTNESS_INACTIVE,
+	.hue = INDICATOR_DEFAULT_HUE,
+	.saturation = INDICATOR_DEFAULT_SATURATION,
 };
 
 static struct k_mutex lock;
 
-static struct led_rgb current;
 static bool active = true;
 
 static uint32_t state = 0;
 
-static inline struct led_rgb apply_brightness(struct led_rgb color, uint8_t bri)
+static struct led_rgb hsb_to_rgb(uint16_t hue, uint8_t saturation)
 {
-	return RGB(color.r * bri / 255, color.g * bri / 255, color.b * bri / 255);
+	uint8_t sector = hue / 60;
+	float s = saturation / 100.0f;
+	float f = (float)hue / 360.0f * 6.0f - sector;
+	float p = 1.0f - s;
+	float q = 1.0f - f * s;
+	float t = 1.0f - (1.0f - f) * s;
+	float r = 0.0f, g = 0.0f, b = 0.0f;
+
+	switch (sector % 6) {
+	case 0:
+		r = 1.0f;
+		g = t;
+		b = p;
+		break;
+	case 1:
+		r = q;
+		g = 1.0f;
+		b = p;
+		break;
+	case 2:
+		r = p;
+		g = 1.0f;
+		b = t;
+		break;
+	case 3:
+		r = p;
+		g = q;
+		b = 1.0f;
+		break;
+	case 4:
+		r = t;
+		g = p;
+		b = 1.0f;
+		break;
+	case 5:
+		r = 1.0f;
+		g = p;
+		b = q;
+		break;
+	}
+
+	return RGB((uint8_t)(r * 255.0f), (uint8_t)(g * 255.0f), (uint8_t)(b * 255.0f));
+}
+
+static struct led_rgb indicator_idle_color(void)
+{
+	return hsb_to_rgb(settings.hue, settings.saturation);
 }
 
 static void indicator_update(struct k_work *work)
@@ -56,7 +105,7 @@ static void indicator_update(struct k_work *work)
 		return;
 	}
 
-	current = state ? RED : GREEN;
+	struct led_rgb current = state ? RED : indicator_idle_color();
 
 	uint8_t bri = active ? settings.brightness_active : settings.brightness_inactive;
 	struct led_rgb color = BRI(current, bri);
@@ -95,6 +144,12 @@ uint32_t indicator_clear_bits(uint32_t bits)
 }
 
 #ifdef CONFIG_SETTINGS
+struct indicator_settings_legacy {
+	bool enable;
+	uint8_t brightness_active;
+	uint8_t brightness_inactive;
+};
+
 static int indicator_settings_load_cb(const char *name, size_t len, settings_read_cb read_cb,
 				      void *cb_arg, void *param)
 {
@@ -102,21 +157,48 @@ static int indicator_settings_load_cb(const char *name, size_t len, settings_rea
 	int ret;
 
 	if (settings_name_steq(name, "settings", &next) && !next) {
+		if (len == sizeof(struct indicator_settings_legacy)) {
+			struct indicator_settings_legacy legacy;
+
+			ret = read_cb(cb_arg, &legacy, sizeof(legacy));
+			if (ret < 0) {
+				LOG_ERR("Failed to read indicator settings: %d", ret);
+				return 0;
+			}
+
+			settings.enable = legacy.enable;
+			settings.brightness_active = legacy.brightness_active;
+			settings.brightness_inactive = legacy.brightness_inactive;
+			settings.hue = INDICATOR_DEFAULT_HUE;
+			settings.saturation = INDICATOR_DEFAULT_SATURATION;
+			LOG_DBG("Migrated indicator settings");
+			return 0;
+		}
+
 		if (len != sizeof(settings)) {
-			return -EINVAL;
+			LOG_ERR("Invalid indicator settings size: %d", len);
+			return 0;
 		}
 
 		ret = read_cb(cb_arg, &settings, sizeof(settings));
-		if (ret >= 0) {
+		if (ret < 0) {
+			LOG_ERR("Failed to read indicator settings: %d", ret);
 			return 0;
+		}
+
+		if (settings.hue >= 360) {
+			settings.hue = INDICATOR_DEFAULT_HUE;
+		}
+		if (settings.saturation > 100) {
+			settings.saturation = INDICATOR_DEFAULT_SATURATION;
 		}
 
 		LOG_DBG("Loaded indicator settings");
 
-		return ret;
+		return 0;
 	}
 
-	return -ENOENT;
+	return 0;
 }
 
 static void indicator_save_settings_work(struct k_work *work)
@@ -136,8 +218,7 @@ K_WORK_DELAYABLE_DEFINE(indicator_save_work, indicator_save_settings_work);
 int indicator_save_settings(void)
 {
 #ifdef CONFIG_SETTINGS
-	int ret =
-		k_work_reschedule(&indicator_save_work, K_MSEC(CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE));
+	int ret = k_work_reschedule(&indicator_save_work, K_MSEC(INDICATOR_SAVE_DEBOUNCE_MS));
 	return MIN(ret, 0);
 #else
 	return 0;
@@ -154,6 +235,7 @@ K_WORK_DELAYABLE_DEFINE(indicator_clear_preview_work, indicator_clear_preview);
 
 static void indicator_preview_brightness(uint8_t brightness)
 {
+	struct led_rgb current = state ? RED : indicator_idle_color();
 	struct led_rgb color = BRI(current, brightness);
 
 	LOG_DBG("Preview indicator, color: %02X%02X%02X, brightness: %d -> %02X%02X%02X", current.r,
@@ -189,6 +271,20 @@ void indicator_set_brightness_inactive(uint8_t brightness)
 	settings.brightness_inactive = brightness;
 	indicator_save_settings();
 	indicator_preview_brightness(brightness);
+}
+
+void indicator_set_hue(uint16_t hue)
+{
+	settings.hue = hue < 360 ? hue : INDICATOR_DEFAULT_HUE;
+	indicator_save_settings();
+	post_indicator_update();
+}
+
+void indicator_set_saturation(uint8_t saturation)
+{
+	settings.saturation = saturation <= 100 ? saturation : INDICATOR_DEFAULT_SATURATION;
+	indicator_save_settings();
+	post_indicator_update();
 }
 
 const struct indicator_settings *indicator_get_settings(void)

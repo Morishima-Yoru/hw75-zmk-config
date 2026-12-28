@@ -21,7 +21,9 @@ HW-75 Dynamic
 
 ### 旋鈕功能設定
 
-- 旋鈕功能對應 keymap 中的 layer。可透過 VIA 的 Dynamic 頁面調整順序或停用個別功能（`KNOB_SET_LAYOUT`，version feature `knob_layout`），設定會保存於 `app/knob/layout`。
+- 旋鈕功能集中由 keymap 的 layer 定義，並可透過 VIA 的 Dynamic 頁面以拖曳方式調整啟用順序或停用（`KNOB_SET_LAYOUT`，version feature `knob_layout`）；設定會保存於 `app/knob/layout`。舊版 5 功能 layout 會自動遷移為 6 功能。
+- 新增的 `keybind` layer（keymap 中標記 `keybind;`）是動態按鍵功能：滾輪順時針／逆時針分別送出 `key_up`／`key_down` 鍵碼（`KNOB_UPDATE_PREF` fields 8/9，feature `knob_keybind`）。`keybind` 預設停用，拖曳到啟用清單後即可在 OLED 上選擇，並與其他旋鈕功能共用 Mode、PPR、Torque 設定。
+- Keybind 接受 QMK 基本鍵碼、修飾鍵／修飾鍵組合（例如 `LCTL(KC_C)`），以及常見媒體鍵、音量鍵與亮度鍵；其他進階鍵碼會被忽略。
 - OLED 顯示的 layer 名稱取自 keymap 的 `label`。`zfull_9` 字型已包含可列印 ASCII，因此可直接使用英文名稱；若使用中文，字元需存在於 `app/screen/strings.csv` 才會被加入字型子集。
 
 ### 环境准备

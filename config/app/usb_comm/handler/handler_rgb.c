@@ -128,6 +128,10 @@ static bool handle_rgb_get_indicator(const usb_comm_MessageH2D *h2d, usb_comm_Me
 	res->has_brightness_active = true;
 	res->brightness_inactive = settings->brightness_inactive;
 	res->has_brightness_inactive = true;
+	res->hue = settings->hue;
+	res->has_hue = true;
+	res->saturation = settings->saturation;
+	res->has_saturation = true;
 
 	return true;
 }
@@ -148,6 +152,18 @@ static bool handle_rgb_set_indicator(const usb_comm_MessageH2D *h2d, usb_comm_Me
 	}
 	if (req->has_brightness_inactive) {
 		indicator_set_brightness_inactive(req->brightness_inactive);
+	}
+	if (req->has_hue) {
+		if (req->hue >= 360) {
+			return false;
+		}
+		indicator_set_hue((uint16_t)req->hue);
+	}
+	if (req->has_saturation) {
+		if (req->saturation > 100) {
+			return false;
+		}
+		indicator_set_saturation((uint8_t)req->saturation);
 	}
 
 	return handle_rgb_get_indicator(h2d, d2h, bytes, bytes_len);
