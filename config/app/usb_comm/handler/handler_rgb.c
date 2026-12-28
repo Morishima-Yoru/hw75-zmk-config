@@ -124,14 +124,14 @@ static bool handle_rgb_get_indicator(const usb_comm_MessageH2D *h2d, usb_comm_Me
 
 	res->enable = settings->enable;
 	res->has_enable = true;
-	res->brightness_active = settings->brightness_active;
-	res->has_brightness_active = true;
-	res->brightness_inactive = settings->brightness_inactive;
-	res->has_brightness_inactive = true;
+	res->brightness = settings->brightness;
+	res->has_brightness = true;
 	res->hue = settings->hue;
 	res->has_hue = true;
 	res->saturation = settings->saturation;
 	res->has_saturation = true;
+	res->effect = (usb_comm_RgbState_Effect)settings->effect;
+	res->has_effect = true;
 
 	return true;
 }
@@ -144,26 +144,33 @@ static bool handle_rgb_set_indicator(const usb_comm_MessageH2D *h2d, usb_comm_Me
 {
 	const usb_comm_RgbIndicator *req = &h2d->payload.rgb_indicator;
 
+	if (req->has_brightness && req->brightness > 255) {
+		return false;
+	}
+	if (req->has_hue && req->hue >= 360) {
+		return false;
+	}
+	if (req->has_saturation && req->saturation > 100) {
+		return false;
+	}
+	if (req->has_effect && (uint32_t)req->effect > (uint32_t)INDICATOR_EFFECT_SWIRL) {
+		return false;
+	}
+
 	if (req->has_enable) {
 		indicator_set_enable(req->enable);
 	}
-	if (req->has_brightness_active) {
-		indicator_set_brightness_active(req->brightness_active);
-	}
-	if (req->has_brightness_inactive) {
-		indicator_set_brightness_inactive(req->brightness_inactive);
+	if (req->has_brightness) {
+		indicator_set_brightness((uint8_t)req->brightness);
 	}
 	if (req->has_hue) {
-		if (req->hue >= 360) {
-			return false;
-		}
 		indicator_set_hue((uint16_t)req->hue);
 	}
 	if (req->has_saturation) {
-		if (req->saturation > 100) {
-			return false;
-		}
 		indicator_set_saturation((uint8_t)req->saturation);
+	}
+	if (req->has_effect) {
+		indicator_set_effect((uint8_t)req->effect);
 	}
 
 	return handle_rgb_get_indicator(h2d, d2h, bytes, bytes_len);
