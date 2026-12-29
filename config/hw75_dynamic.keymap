@@ -20,7 +20,7 @@
 			label = "Keybind 1";
 			icon = [EF 84 9C];
 			keybind;
-			bindings = <&trans &trans>;
+			bindings = <&lvkp LV_KEY_PREV &lvkp LV_KEY_NEXT>;
 			sensor-bindings = <&keybind_rotate 1 0>;
 		};
 
