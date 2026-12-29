@@ -259,7 +259,7 @@
 	pinctrl-names = "default";
 	status = "okay";
 
-	clock-frequency = <100000>;
+	clock-frequency = <400000>;
 
 	ssd1306: ssd1306@3c {
 		compatible = "solomon,ssd1306fb";
