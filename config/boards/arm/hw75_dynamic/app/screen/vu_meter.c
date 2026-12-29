@@ -14,6 +14,7 @@
 
 #include <app/screen_config.h>
 #include <app/vu_style.h>
+#include <zmk/display.h>
 
 #define VU_TICK_MS 50U
 #define VU_BUCKET_MS 50U
@@ -46,6 +47,21 @@ static atomic_t style_dirty = ATOMIC_INIT(0);
 static int16_t shown_heat = -1;
 static int16_t shown_peak = -1;
 static int shown_wpm = -1;
+
+static void vu_render(bool force);
+
+static void vu_style_refresh_work_cb(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	if (!active || atomic_set(&style_dirty, 0) == 0) {
+		return;
+	}
+
+	vu_render(true);
+}
+
+K_WORK_DEFINE(vu_style_refresh_work, vu_style_refresh_work_cb);
 
 static void vu_reset_data(void)
 {
@@ -382,4 +398,8 @@ void vu_meter_request_clear_peak(void)
 void vu_meter_on_style_changed(void)
 {
 	atomic_set(&style_dirty, 1);
+
+	if (zmk_display_is_initialized()) {
+		k_work_submit_to_queue(zmk_display_work_q(), &vu_style_refresh_work);
+	}
 }

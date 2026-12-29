@@ -384,6 +384,10 @@ K_WORK_DELAYABLE_DEFINE(indicator_clear_preview_work, indicator_clear_preview);
 
 static void indicator_preview_brightness(void)
 {
+	if (!settings.enable) {
+		return;
+	}
+
 	struct led_rgb color = indicator_frame((uint32_t)k_uptime_get());
 
 	LOG_DBG("Preview indicator, brightness: %u, color: %02X%02X%02X", settings.brightness,

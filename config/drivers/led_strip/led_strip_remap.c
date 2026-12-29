@@ -46,6 +46,7 @@ static int led_strip_remap_apply(const struct device *dev)
 {
 	struct led_strip_remap_data *data = dev->data;
 	const struct led_strip_remap_config *config = dev->config;
+	const struct led_rgb off = { 0 };
 	int ret;
 
 	k_mutex_lock(&data->lock, K_FOREVER);
@@ -59,13 +60,11 @@ static int led_strip_remap_apply(const struct device *dev)
 	for (uint32_t i = 0; i < config->indicator_cnt; i++) {
 		indicator = &config->indicators[i];
 		indicator_state = &data->indicators[i];
-
-		if (!indicator_state->active) {
-			continue;
-		}
+		const struct led_rgb *color =
+			indicator_state->active ? &indicator_state->color : &off;
 
 		for (uint32_t j = 0; j < indicator->led_cnt; j++) {
-			memcpy(&data->output[indicator->led_indexes[j]], &indicator_state->color,
+			memcpy(&data->output[indicator->led_indexes[j]], color,
 			       sizeof(struct led_rgb));
 		}
 	}
