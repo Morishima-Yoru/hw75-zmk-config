@@ -17,6 +17,8 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/behavior.h>
 #include <drivers/behavior/lvgl_key_press.h>
 
+#include <app/key_press_model.h>
+
 #if defined(CONFIG_HW75_SCREEN_CONFIG)
 #include <app/screen_app.h>
 #include <app/screen_config.h>
@@ -46,8 +48,7 @@ static void lvkp_enqueue(uint32_t key, lv_indev_state_t state)
 #if defined(CONFIG_HW75_SCREEN_CONFIG)
 struct lvkp_slot {
 	uint32_t key;
-	bool pressed;
-	bool long_fired;
+	struct key_press_state state;
 	struct k_work_delayable long_work;
 };
 
@@ -75,8 +76,7 @@ static void lvkp_long_press_cb(struct k_work *work)
 	bool fire = false;
 
 	k_spinlock_key_t lock = k_spin_lock(&slots_lock);
-	if (slot->pressed && !slot->long_fired) {
-		slot->long_fired = true;
+	if (key_press_model_timeout(&slot->state) == KEY_PRESS_RESULT_LONG_FIRED) {
 		key = slot->key;
 		fire = true;
 	}
@@ -103,8 +103,7 @@ static int on_keymap_binding_pressed(struct zmk_behavior_binding *binding,
 	}
 
 	k_spinlock_key_t lock = k_spin_lock(&slots_lock);
-	slot->pressed = true;
-	slot->long_fired = false;
+	(void)key_press_model_pressed(&slot->state);
 	k_spin_unlock(&slots_lock, lock);
 
 	uint16_t hold_ms = screen_config_long_press_ms();
@@ -130,25 +129,20 @@ static int on_keymap_binding_released(struct zmk_behavior_binding *binding,
 		return 0;
 	}
 
-	bool pressed = false;
-	bool long_fired = false;
+	enum key_press_result result;
 
 	k_spinlock_key_t lock = k_spin_lock(&slots_lock);
-	if (slot->pressed) {
-		pressed = true;
-		long_fired = slot->long_fired;
-		slot->pressed = false;
-		slot->long_fired = false;
-	}
+	result = key_press_model_released(&slot->state);
 	k_spin_unlock(&slots_lock, lock);
 
-	if (!pressed) {
+	if (result == KEY_PRESS_RESULT_NONE) {
 		return 0;
 	}
 
 	k_work_cancel_delayable(&slot->long_work);
 
-	if (!long_fired && screen_app_handle_short_press(slot->key)) {
+	if (result == KEY_PRESS_RESULT_SHORT_TAP &&
+	    screen_app_handle_short_press(slot->key)) {
 		lvkp_enqueue(slot->key, LV_INDEV_STATE_PRESSED);
 		lvkp_enqueue(slot->key, LV_INDEV_STATE_RELEASED);
 	}
