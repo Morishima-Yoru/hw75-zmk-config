@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <app/typing_heat.h>
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -15,9 +17,8 @@
 	(VU_METER_MODEL_MAX_WINDOW_S * VU_METER_MODEL_BUCKETS_PER_SEC)
 
 struct vu_meter_model {
-	float heat;
+	struct typing_heat heat;
 	float peak;
-	int64_t last_update_ms;
 	uint16_t buckets[VU_METER_MODEL_MAX_BUCKETS];
 	uint32_t last_bucket_tick;
 	bool bucket_started;

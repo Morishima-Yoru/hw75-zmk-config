@@ -6,22 +6,17 @@
 #include <app/vu_meter_model.h>
 
 #include <limits.h>
-#include <math.h>
 #include <string.h>
 
-#define VU_HEAT_PER_KEY 12.0f
-#define VU_HEAT_MAX 100.0f
 #define VU_HEAT_SNAP 0.01f
-#define VU_RESET_GAP_MS 500
 
 void vu_meter_model_reset(struct vu_meter_model *m, int64_t now_ms)
 {
-	m->heat = 0.0f;
+	typing_heat_reset(&m->heat, now_ms);
 	m->peak = 0.0f;
 	memset(m->buckets, 0, sizeof(m->buckets));
 	m->last_bucket_tick = 0;
 	m->bucket_started = false;
-	m->last_update_ms = now_ms;
 }
 
 static void advance_buckets(struct vu_meter_model *m, uint32_t now_ms)
@@ -50,39 +45,31 @@ static void advance_buckets(struct vu_meter_model *m, uint32_t now_ms)
 void vu_meter_model_tick(struct vu_meter_model *m, int64_t now_ms, uint16_t half_life_ms,
 			 uint32_t keys, bool clear_peak)
 {
-	int64_t dt = now_ms - m->last_update_ms;
+	int64_t dt = now_ms - typing_heat_last_update_ms(&m->heat);
+	enum typing_heat_result result = typing_heat_update(&m->heat, now_ms, half_life_ms, keys);
 
-	if (dt <= 0) {
+	if (result == TYPING_HEAT_NO_CHANGE) {
 		return;
 	}
 
-	if (dt > VU_RESET_GAP_MS) {
-		m->heat = 0.0f;
+	if (result == TYPING_HEAT_RESET) {
 		m->peak = 0.0f;
 		memset(m->buckets, 0, sizeof(m->buckets));
 		m->last_bucket_tick = 0;
 		m->bucket_started = false;
 	} else {
-		uint32_t half_life = half_life_ms;
+		uint32_t half_life = typing_heat_effective_half_life(half_life_ms);
 
-		if (half_life < 1) {
-			half_life = 1;
-		}
-
-		m->heat *= exp2f(-(float)dt / (float)half_life);
-		m->peak *= exp2f(-(float)dt / (float)(half_life * 2U));
+		m->peak *= typing_heat_decay_factor(dt, half_life * 2U);
 	}
 
-	m->last_update_ms = now_ms;
 	advance_buckets(m, (uint32_t)now_ms);
 
+	float heat = typing_heat_value(&m->heat);
+
 	if (keys > 0) {
-		m->heat += VU_HEAT_PER_KEY * (float)keys;
-		if (m->heat > VU_HEAT_MAX) {
-			m->heat = VU_HEAT_MAX;
-		}
-		if (m->heat > m->peak) {
-			m->peak = m->heat;
+		if (heat > m->peak) {
+			m->peak = heat;
 		}
 
 		uint32_t slot = m->last_bucket_tick % VU_METER_MODEL_MAX_BUCKETS;
@@ -91,30 +78,31 @@ void vu_meter_model_tick(struct vu_meter_model *m, int64_t now_ms, uint16_t half
 		m->buckets[slot] = (uint16_t)(next > UINT16_MAX ? UINT16_MAX : next);
 	}
 
-	if (m->heat < VU_HEAT_SNAP) {
-		m->heat = 0.0f;
+	if (heat < VU_HEAT_SNAP) {
+		m->heat.value = 0.0f;
+		heat = 0.0f;
 	}
-	if (m->peak > VU_HEAT_MAX) {
-		m->peak = VU_HEAT_MAX;
+	if (m->peak > TYPING_HEAT_MAX) {
+		m->peak = TYPING_HEAT_MAX;
 	}
 
 	if (clear_peak) {
-		m->peak = m->heat;
+		m->peak = heat;
 	}
 
-	if (m->peak < m->heat) {
-		m->peak = m->heat;
+	if (m->peak < heat) {
+		m->peak = heat;
 	}
 }
 
 int64_t vu_meter_model_last_update_ms(const struct vu_meter_model *m)
 {
-	return m->last_update_ms;
+	return typing_heat_last_update_ms(&m->heat);
 }
 
 float vu_meter_model_heat(const struct vu_meter_model *m)
 {
-	return m->heat;
+	return typing_heat_value(&m->heat);
 }
 
 float vu_meter_model_peak(const struct vu_meter_model *m)

@@ -4,6 +4,7 @@
 zephyr_include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 zephyr_library_sources_ifdef(CONFIG_BOARD_HW75_DYNAMIC screen_pages.c)
+zephyr_library_sources(typing_heat.c)
 zephyr_library_sources(vu_meter_model.c)
 zephyr_library_sources(indicator_effect.c)
 zephyr_library_sources(usb_comm_frame.c)

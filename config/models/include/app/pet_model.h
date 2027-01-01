@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <app/typing_heat.h>
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -20,8 +22,7 @@ enum pet_cat_frame {
 };
 
 struct pet_model {
-	float heat;
-	int64_t last_update_ms;
+	struct typing_heat heat;
 	int64_t last_activity_ms;
 	int64_t heart_until_ms;
 	int64_t blink_until_ms;
