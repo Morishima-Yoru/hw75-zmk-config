@@ -11,19 +11,13 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 
+#include <app/led_strip_remap_model.h>
+
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
-struct led_strip_remap_indicator {
-	const char *label;
-	uint32_t *led_indexes;
-	uint32_t led_cnt;
-};
-
-struct led_strip_remap_indicator_state {
-	bool active;
-	struct led_rgb color;
-};
+BUILD_ASSERT(sizeof(struct led_rgb) == LED_STRIP_REMAP_PIXEL_SIZE,
+	     "led_rgb size must match the remap model pixel size");
 
 struct led_strip_remap_data {
 	struct led_rgb *pixels;
@@ -46,28 +40,13 @@ static int led_strip_remap_apply(const struct device *dev)
 {
 	struct led_strip_remap_data *data = dev->data;
 	const struct led_strip_remap_config *config = dev->config;
-	const struct led_rgb off = { 0 };
 	int ret;
 
 	k_mutex_lock(&data->lock, K_FOREVER);
 
-	for (uint32_t i = 0; i < config->map_len; i++) {
-		memcpy(&data->output[i], &data->pixels[i], sizeof(struct led_rgb));
-	}
-
-	const struct led_strip_remap_indicator *indicator;
-	struct led_strip_remap_indicator_state *indicator_state;
-	for (uint32_t i = 0; i < config->indicator_cnt; i++) {
-		indicator = &config->indicators[i];
-		indicator_state = &data->indicators[i];
-		const struct led_rgb *color =
-			indicator_state->active ? &indicator_state->color : &off;
-
-		for (uint32_t j = 0; j < indicator->led_cnt; j++) {
-			memcpy(&data->output[indicator->led_indexes[j]], color,
-			       sizeof(struct led_rgb));
-		}
-	}
+	led_strip_remap_model_compose((uint8_t *)data->output, config->map_len,
+				      (const uint8_t *)data->pixels, config->indicators,
+				      data->indicators, config->indicator_cnt);
 
 	ret = led_strip_update_rgb(config->led_strip, data->output, config->map_len);
 
@@ -82,15 +61,10 @@ static int led_strip_remap_update_rgb(const struct device *dev, struct led_rgb *
 	struct led_strip_remap_data *data = dev->data;
 	const struct led_strip_remap_config *config = dev->config;
 
-	if (num_pixels > config->map_len) {
-		num_pixels = config->map_len;
-	}
-
 	k_mutex_lock(&data->lock, K_FOREVER);
 
-	for (uint32_t i = 0; i < num_pixels; i++) {
-		memcpy(&data->pixels[config->map[i]], &pixels[i], sizeof(struct led_rgb));
-	}
+	led_strip_remap_model_update((uint8_t *)data->pixels, (const uint8_t *)pixels,
+				     (uint32_t)num_pixels, config->map, config->map_len);
 
 	k_mutex_unlock(&data->lock);
 
@@ -111,19 +85,8 @@ int led_strip_remap_set(const struct device *dev, const char *label, struct led_
 
 	k_mutex_lock(&data->lock, K_FOREVER);
 
-	const struct led_strip_remap_indicator *indicator;
-	struct led_strip_remap_indicator_state *indicator_state;
-	for (uint32_t i = 0; i < config->indicator_cnt; i++) {
-		indicator = &config->indicators[i];
-		indicator_state = &data->indicators[i];
-
-		if (strcmp(indicator->label, label) != 0) {
-			continue;
-		}
-
-		memcpy(&indicator_state->color, pixel, sizeof(struct led_rgb));
-		indicator_state->active = true;
-	}
+	led_strip_remap_model_set(data->indicators, config->indicators, config->indicator_cnt,
+				  label, (const uint8_t *)pixel);
 
 	k_mutex_unlock(&data->lock);
 
@@ -137,18 +100,8 @@ int led_strip_remap_clear(const struct device *dev, const char *label)
 
 	k_mutex_lock(&data->lock, K_FOREVER);
 
-	const struct led_strip_remap_indicator *indicator;
-	struct led_strip_remap_indicator_state *indicator_state;
-	for (uint32_t i = 0; i < config->indicator_cnt; i++) {
-		indicator = &config->indicators[i];
-		indicator_state = &data->indicators[i];
-
-		if (strcmp(indicator->label, label) != 0) {
-			continue;
-		}
-
-		indicator_state->active = false;
-	}
+	led_strip_remap_model_clear(data->indicators, config->indicators, config->indicator_cnt,
+				    label);
 
 	k_mutex_unlock(&data->lock);
 
@@ -159,42 +112,41 @@ static int led_strip_remap_init(const struct device *dev)
 {
 	struct led_strip_remap_data *data = dev->data;
 	const struct led_strip_remap_config *config = dev->config;
+	struct led_strip_remap_validation_error error = { 0 };
+	enum led_strip_remap_validate_result result;
 
 	k_mutex_init(&data->lock);
 
-	if (config->chain_length != config->led_strip_len) {
+	result = led_strip_remap_model_validate(config->chain_length, config->led_strip_len,
+						config->map, config->map_len,
+						config->indicators, config->indicator_cnt,
+						&error);
+
+	switch (result) {
+	case LED_STRIP_REMAP_VALIDATE_OK:
+		break;
+	case LED_STRIP_REMAP_VALIDATE_CHAIN_MISMATCH:
 		LOG_ERR("%s: chain-length (%d) should be the same with led-strip device %s (%d)",
 			dev->name, config->chain_length, config->led_strip->name,
 			config->led_strip_len);
 		return -EINVAL;
-	}
-
-	if (config->map_len != config->chain_length) {
+	case LED_STRIP_REMAP_VALIDATE_MAP_LENGTH_MISMATCH:
 		LOG_ERR("%s: map (%d) should have the same length with chain-length (%d)",
 			dev->name, config->map_len, config->chain_length);
 		return -EINVAL;
-	}
-
-	for (uint32_t i = 0; i < config->map_len; i++) {
-		uint32_t idx = config->map[i];
-		if (idx >= config->led_strip_len) {
-			LOG_ERR("%s: Map at index %d (%d) overflows chain-length of led-strip %s (%d)",
-				dev->name, i, idx, config->led_strip->name, config->led_strip_len);
-			return -EINVAL;
-		}
-	}
-
-	const struct led_strip_remap_indicator *indicator;
-	for (uint32_t i = 0; i < config->indicator_cnt; i++) {
-		indicator = &config->indicators[i];
-		for (uint32_t j = 0; j < indicator->led_cnt; j++) {
-			if (indicator->led_indexes[j] >= config->led_strip_len) {
-				LOG_ERR("%s: Index %d at indicator %s overflows chain-length of led-strip %s (%d)",
-					dev->name, indicator->led_indexes[j], indicator->label,
-					config->led_strip->name, config->led_strip_len);
-				return -EINVAL;
-			}
-		}
+	case LED_STRIP_REMAP_VALIDATE_MAP_INDEX_OUT_OF_RANGE:
+		LOG_ERR("%s: Map at index %d (%d) overflows chain-length of led-strip %s (%d)",
+			dev->name, error.index, error.value, config->led_strip->name,
+			config->led_strip_len);
+		return -EINVAL;
+	case LED_STRIP_REMAP_VALIDATE_INDICATOR_INDEX_OUT_OF_RANGE:
+		LOG_ERR("%s: Index %d at indicator %s overflows chain-length of led-strip %s (%d)",
+			dev->name, error.value, config->indicators[error.index].label,
+			config->led_strip->name, config->led_strip_len);
+		return -EINVAL;
+	case LED_STRIP_REMAP_VALIDATE_INVALID_ARGUMENT:
+	default:
+		return -EINVAL;
 	}
 
 	return 0;
