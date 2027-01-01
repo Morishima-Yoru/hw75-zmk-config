@@ -17,6 +17,8 @@ LOG_MODULE_DECLARE(usb_comm, CONFIG_HW75_USB_COMM_LOG_LEVEL);
 #include "usb_comm_hid.h"
 #include "usb_comm.pb.h"
 
+#include <app/usb_comm_frame.h>
+
 #include "handler/handler.h"
 
 static struct k_sem usb_comm_sem;
@@ -24,8 +26,8 @@ static struct k_sem usb_comm_sem;
 static K_THREAD_STACK_DEFINE(usb_comm_thread_stack, CONFIG_HW75_USB_COMM_THREAD_STACK_SIZE);
 static struct k_thread usb_comm_thread;
 
-static uint32_t usb_rx_idx, usb_rx_len;
 static uint8_t usb_rx_buf[CONFIG_HW75_USB_COMM_MAX_RX_MESSAGE_SIZE];
+static struct usb_comm_frame usb_rx_frame;
 static uint8_t usb_tx_buf[CONFIG_HW75_USB_COMM_MAX_TX_MESSAGE_SIZE];
 
 static uint8_t bytes_field[CONFIG_HW75_USB_COMM_MAX_BYTES_FIELD_SIZE];
@@ -70,12 +72,12 @@ static bool h2d_callback(pb_istream_t *stream, const pb_field_t *field, void **a
 }
 #endif
 
-static void usb_comm_handle_message()
+static void usb_comm_handle_message(const uint8_t *data, uint32_t len)
 {
-	LOG_DBG("message size %u", usb_rx_len);
-	LOG_HEXDUMP_DBG(usb_rx_buf, MIN(usb_rx_len, 64), "message data");
+	LOG_DBG("message size %u", len);
+	LOG_HEXDUMP_DBG(data, MIN(len, 64), "message data");
 
-	pb_istream_t h2d_stream = pb_istream_from_buffer(usb_rx_buf, usb_rx_len);
+	pb_istream_t h2d_stream = pb_istream_from_buffer(data, len);
 	pb_ostream_t d2h_stream = pb_ostream_from_buffer(usb_tx_buf, sizeof(usb_tx_buf));
 
 	usb_comm_MessageH2D h2d = usb_comm_MessageH2D_init_zero;
@@ -129,23 +131,20 @@ static void usb_comm_handle_message()
 
 static void usb_comm_handle_packet(uint8_t *data, uint32_t len)
 {
-	if (usb_rx_idx + len > sizeof(usb_rx_buf)) {
-		LOG_ERR("RX buffer overflows, index: %d, received: %d", usb_rx_idx, len);
-		usb_rx_idx = 0;
+	uint32_t index = usb_comm_frame_len(&usb_rx_frame);
+	enum usb_comm_frame_result result = usb_comm_frame_push(&usb_rx_frame, data, len);
+
+	if (result == USB_COMM_FRAME_OVERFLOW) {
+		LOG_ERR("RX buffer overflows, index: %d, received: %d", index, len);
 		return;
 	}
 
-	if (data[0] + 1 > len) {
-		LOG_ERR("Invalid packet header: %d, len: %d", data[0], len);
+	if (result == USB_COMM_FRAME_INVALID) {
+		LOG_ERR("Invalid packet header: %d, len: %d", len > 0 ? data[0] : 0, len);
 		return;
 	}
 
-	memcpy(usb_rx_buf + usb_rx_idx, data + 1, data[0]);
-	usb_rx_idx += data[0];
-
-	if (data[0] + 1 < len) {
-		usb_rx_len = usb_rx_idx;
-		usb_rx_idx = 0;
+	if (result == USB_COMM_FRAME_COMPLETE) {
 		k_sem_give(&usb_comm_sem);
 	}
 }
@@ -155,7 +154,8 @@ static void usb_comm_thread_entry(void *p1, void *p2, void *p3)
 	usb_comm_hid_init(usb_comm_handle_packet);
 	while (true) {
 		k_sem_take(&usb_comm_sem, K_FOREVER);
-		usb_comm_handle_message();
+		usb_comm_handle_message(usb_comm_frame_data(&usb_rx_frame),
+					usb_comm_frame_len(&usb_rx_frame));
 	}
 }
 
@@ -164,6 +164,7 @@ static int usb_comm_init(const struct device *dev)
 	ARG_UNUSED(dev);
 
 	k_sem_init(&usb_comm_sem, 0, 1);
+	usb_comm_frame_init(&usb_rx_frame, usb_rx_buf, sizeof(usb_rx_buf));
 
 	k_thread_create(&usb_comm_thread, usb_comm_thread_stack,
 			CONFIG_HW75_USB_COMM_THREAD_STACK_SIZE, usb_comm_thread_entry, NULL, NULL,
