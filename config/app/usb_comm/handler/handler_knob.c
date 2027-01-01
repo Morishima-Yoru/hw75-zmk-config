@@ -222,10 +222,12 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 			if (req->mode > usb_comm_KnobConfig_Mode_SWITCH) {
 				return false;
 			}
-			next.mode = (enum knob_mode)req->mode;
-			if (req->mode > 0) {
-				next.torque_limit = default_torque_limits[req->mode];
+			if (!pref->active || req->mode != (uint32_t)pref->mode) {
+				if (req->mode > 0) {
+					next.torque_limit = default_torque_limits[req->mode];
+				}
 			}
+			next.mode = (enum knob_mode)req->mode;
 		}
 		if (req->has_ppr) {
 			if (req->ppr == 0 || req->ppr > INT32_MAX) {
