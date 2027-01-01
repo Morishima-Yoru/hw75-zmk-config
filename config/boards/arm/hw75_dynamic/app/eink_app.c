@@ -32,8 +32,8 @@ int eink_update(const uint8_t *image, uint32_t image_len, bool partial)
 int eink_update_region(const uint8_t *image, uint32_t image_len, uint32_t x, uint32_t y,
 		       uint32_t width, uint32_t height, bool partial)
 {
-	if (x >= EINK_WIDTH || y >= EINK_HEIGHT || x + width > EINK_WIDTH ||
-	    y + height > EINK_HEIGHT) {
+	if (image == NULL || width == 0 || height == 0 || x >= EINK_WIDTH || y >= EINK_HEIGHT ||
+	    width > EINK_WIDTH - x || height > EINK_HEIGHT - y) {
 		LOG_ERR("Invalid partial update region: (%d, %d, %d, %d)", x, y, width, height);
 		return -EINVAL;
 	}
@@ -56,25 +56,38 @@ int eink_update_region(const uint8_t *image, uint32_t image_len, uint32_t x, uin
 		.busy = true,
 	}));
 
-	if (!partial) {
-		display_blanking_on(eink);
-	}
-
-	int ret = display_write(eink, x, y, &desc, image);
-	if (ret != 0) {
-		LOG_ERR("Failed updating E-ink image: %d", ret);
-		return ret;
-	}
+	int ret = 0;
 
 	if (!partial) {
-		display_blanking_off(eink);
+		ret = display_blanking_on(eink);
+		if (ret != 0) {
+			LOG_ERR("Failed preparing E-ink update: %d", ret);
+		}
+	}
+
+	if (ret == 0) {
+		ret = display_write(eink, x, y, &desc, image);
+		if (ret != 0) {
+			LOG_ERR("Failed updating E-ink image: %d", ret);
+		}
+	}
+
+	if (!partial) {
+		int blank_ret = display_blanking_off(eink);
+
+		if (blank_ret != 0) {
+			LOG_ERR("Failed finishing E-ink update: %d", blank_ret);
+			if (ret == 0) {
+				ret = blank_ret;
+			}
+		}
 	}
 
 	ZMK_EVENT_RAISE(new_app_eink_state_changed((struct app_eink_state_changed){
 		.busy = false,
 	}));
 
-	LOG_DBG("E-Ink update finished");
+	LOG_DBG("E-Ink update finished: %d", ret);
 
-	return 0;
+	return ret;
 }
