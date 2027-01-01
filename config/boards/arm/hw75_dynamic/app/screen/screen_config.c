@@ -4,6 +4,7 @@
  */
 
 #include <app/screen_config.h>
+#include <app/screen_config_model.h>
 #include <app/screen_pages.h>
 
 #include <string.h>
@@ -30,27 +31,6 @@ static struct screen_pages current_pages = {
 	.order = { APP_SCREEN_PAGE_FUNCTIONS, APP_SCREEN_PAGE_VU, APP_SCREEN_PAGE_PET },
 	.disabled = { 0 },
 };
-
-static uint16_t clamp_u16(uint16_t value, uint16_t min, uint16_t max)
-{
-	if (value < min) {
-		return min;
-	}
-	if (value > max) {
-		return max;
-	}
-	return value;
-}
-
-static bool config_valid(const struct app_screen_config *cfg)
-{
-	return cfg->long_press_ms >= APP_SCREEN_LONG_PRESS_MS_MIN &&
-	       cfg->long_press_ms <= APP_SCREEN_LONG_PRESS_MS_MAX &&
-	       cfg->heat_half_life_ms >= APP_SCREEN_HEAT_HALF_LIFE_MS_MIN &&
-	       cfg->heat_half_life_ms <= APP_SCREEN_HEAT_HALF_LIFE_MS_MAX &&
-	       cfg->wpm_window_s >= APP_SCREEN_WPM_WINDOW_S_MIN &&
-	       cfg->wpm_window_s <= APP_SCREEN_WPM_WINDOW_S_MAX;
-}
 
 struct app_screen_config screen_config_get(void)
 {
@@ -87,14 +67,7 @@ int screen_config_set(const struct app_screen_config *cfg)
 		return -EINVAL;
 	}
 
-	next.long_press_ms = clamp_u16(cfg->long_press_ms, APP_SCREEN_LONG_PRESS_MS_MIN,
-				       APP_SCREEN_LONG_PRESS_MS_MAX);
-	next.heat_half_life_ms = clamp_u16(cfg->heat_half_life_ms,
-					   APP_SCREEN_HEAT_HALF_LIFE_MS_MIN,
-					   APP_SCREEN_HEAT_HALF_LIFE_MS_MAX);
-	next.wpm_window_s =
-		clamp_u16(cfg->wpm_window_s, APP_SCREEN_WPM_WINDOW_S_MIN,
-			  APP_SCREEN_WPM_WINDOW_S_MAX);
+	next = screen_config_model_clamp(cfg);
 
 	key = k_spin_lock(&config_lock);
 	current_config = next;
@@ -121,7 +94,7 @@ uint8_t screen_config_page_get(void)
 
 int screen_config_page_set(uint8_t page)
 {
-	if (page >= APP_SCREEN_PAGE_COUNT) {
+	if (!screen_config_model_page_valid(page)) {
 		return -EINVAL;
 	}
 
@@ -211,12 +184,7 @@ int screen_config_pages_set(const uint8_t *order, uint8_t order_count,
 
 	k_spinlock_key_t key = k_spin_lock(&config_lock);
 	bool pages_changed = memcmp(&current_pages, &next, sizeof(next)) != 0;
-	uint8_t next_page = current_page;
-
-	if (!screen_pages_is_enabled(&next, current_page)) {
-		next_page = screen_pages_first_enabled(&next);
-	}
-
+	uint8_t next_page = screen_config_model_effective_page(&next, current_page);
 	bool page_changed = next_page != current_page;
 	if (page_changed) {
 		current_page = next_page;
@@ -260,7 +228,7 @@ uint8_t screen_config_language_get(void)
 
 int screen_config_language_set(uint8_t language)
 {
-	if (language >= APP_SCREEN_LANGUAGE_COUNT) {
+	if (!screen_config_model_language_valid(language)) {
 		return -EINVAL;
 	}
 
@@ -291,6 +259,7 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 
 	if (settings_name_steq(name, "config", &next) && !next) {
 		struct app_screen_config loaded;
+		struct app_screen_config decoded;
 
 		if (len != sizeof(loaded)) {
 			LOG_ERR("Invalid screen config size: %d", len);
@@ -303,9 +272,9 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 			return 0;
 		}
 
-		if (config_valid(&loaded)) {
+		if (screen_config_model_decode_config(&loaded, len, &decoded)) {
 			k_spinlock_key_t key = k_spin_lock(&config_lock);
-			current_config = loaded;
+			current_config = decoded;
 			k_spin_unlock(&config_lock, key);
 		} else {
 			LOG_ERR("Invalid screen config values");
@@ -316,6 +285,7 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 
 	if (settings_name_steq(name, "page", &next) && !next) {
 		uint8_t loaded;
+		uint8_t decoded;
 
 		if (len != sizeof(loaded)) {
 			LOG_ERR("Invalid screen page size: %d", len);
@@ -328,9 +298,9 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 			return 0;
 		}
 
-		if (loaded < APP_SCREEN_PAGE_COUNT) {
+		if (screen_config_model_decode_page(&loaded, len, &decoded)) {
 			k_spinlock_key_t key = k_spin_lock(&config_lock);
-			current_page = loaded;
+			current_page = decoded;
 			k_spin_unlock(&config_lock, key);
 		} else {
 			LOG_ERR("Invalid screen page: %d", loaded);
@@ -341,6 +311,7 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 
 	if (settings_name_steq(name, "language", &next) && !next) {
 		uint8_t loaded;
+		uint8_t decoded;
 
 		if (len != sizeof(loaded)) {
 			LOG_ERR("Invalid screen language size: %d", len);
@@ -353,9 +324,9 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 			return 0;
 		}
 
-		if (loaded < APP_SCREEN_LANGUAGE_COUNT) {
+		if (screen_config_model_decode_language(&loaded, len, &decoded)) {
 			k_spinlock_key_t key = k_spin_lock(&config_lock);
-			current_language = loaded;
+			current_language = decoded;
 			k_spin_unlock(&config_lock, key);
 		} else {
 			LOG_ERR("Invalid screen language: %d", loaded);
@@ -366,6 +337,7 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 
 	if (settings_name_steq(name, "pages", &next) && !next) {
 		struct screen_pages loaded_pages;
+		struct screen_pages decoded_pages;
 
 		if (len != sizeof(loaded_pages)) {
 			LOG_ERR("Invalid screen pages size: %d", len);
@@ -378,9 +350,9 @@ static int screen_settings_load_cb(const char *name, size_t len, settings_read_c
 			return 0;
 		}
 
-		if (screen_pages_valid(&loaded_pages)) {
+		if (screen_config_model_decode_pages(&loaded_pages, len, &decoded_pages)) {
 			k_spinlock_key_t key = k_spin_lock(&config_lock);
-			current_pages = loaded_pages;
+			current_pages = decoded_pages;
 			k_spin_unlock(&config_lock, key);
 		} else {
 			LOG_ERR("Invalid screen pages layout");
@@ -409,9 +381,9 @@ static int screen_config_init(const struct device *dev)
 	}
 
 	k_spinlock_key_t key = k_spin_lock(&config_lock);
-	bool page_invalid = !screen_pages_is_enabled(&current_pages, current_page);
-	uint8_t fixed_page = page_invalid ? screen_pages_first_enabled(&current_pages)
-					  : current_page;
+	uint8_t fixed_page = screen_config_model_effective_page(&current_pages,
+								current_page);
+	bool page_invalid = fixed_page != current_page;
 	if (page_invalid) {
 		current_page = fixed_page;
 	}
