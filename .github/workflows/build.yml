@@ -58,6 +58,9 @@ jobs:
           west update
           west zephyr-export
           pip install --break-system-packages -r zephyr/scripts/requirements.txt
+          # Old nanopb generator requires legacy protobuf API and system protoc
+          pip uninstall -y grpcio-tools || true
+          pip install --break-system-packages "protobuf==3.20.3"
           git config --global --add safe.directory $PWD
 
       - name: West build
