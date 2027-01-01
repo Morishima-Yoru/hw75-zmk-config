@@ -5,6 +5,7 @@
 
 #include <app/screen_app.h>
 #include <app/screen_config.h>
+#include <app/screen_pages.h>
 #include <app/screen_power.h>
 
 #include <zephyr/kernel.h>
@@ -72,20 +73,10 @@ static lv_obj_t *create_page(lv_obj_t *parent)
 
 static uint8_t resolve_enabled_page(uint8_t page)
 {
-	if (page < APP_SCREEN_PAGE_COUNT && screen_config_page_is_enabled(page)) {
-		return page;
-	}
+	struct screen_pages pages;
 
-	uint8_t order[APP_SCREEN_PAGE_COUNT];
-
-	screen_config_page_order_get(order);
-	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
-		if (screen_config_page_is_enabled(order[i])) {
-			return order[i];
-		}
-	}
-
-	return APP_SCREEN_PAGE_FUNCTIONS;
+	screen_config_pages_get(&pages);
+	return screen_pages_resolve(&pages, page);
 }
 
 static void screen_app_apply_page(uint8_t page)
@@ -215,53 +206,24 @@ void screen_app_handle_long_press(uint32_t key)
 		return;
 	}
 
-	uint8_t order[APP_SCREEN_PAGE_COUNT];
-	screen_config_page_order_get(order);
+	struct screen_pages pages;
+	uint8_t next;
+
+	screen_config_pages_get(&pages);
 
 	uint8_t current = screen_config_page_get();
-	int16_t current_pos = -1;
-	int16_t first_enabled_pos = -1;
-	uint8_t enabled_count = 0;
+	int8_t direction = key == LV_KEY_NEXT ? 1 : -1;
 
-	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
-		if (!screen_config_page_is_enabled(order[i])) {
-			continue;
-		}
-		if (first_enabled_pos < 0) {
-			first_enabled_pos = (int16_t)i;
-		}
-		if (order[i] == current) {
-			current_pos = (int16_t)i;
-		}
-		enabled_count++;
-	}
-
-	if (enabled_count == 0 || first_enabled_pos < 0) {
+	if (!screen_pages_step(&pages, current, direction, &next)) {
 		return;
 	}
 
-	if (current_pos < 0) {
-		screen_app_set_page(order[first_enabled_pos]);
-		return;
-	}
-
-	if (enabled_count == 1) {
+	if (next == current) {
 		screen_power_note_activity();
 		return;
 	}
 
-	int8_t step = key == LV_KEY_NEXT ? 1 : -1;
-	for (uint8_t offset = 1; offset <= APP_SCREEN_PAGE_COUNT; offset++) {
-		int16_t index = (int16_t)((current_pos + step * offset +
-					   APP_SCREEN_PAGE_COUNT * 2) %
-					  APP_SCREEN_PAGE_COUNT);
-		uint8_t candidate = order[index];
-
-		if (screen_config_page_is_enabled(candidate)) {
-			screen_app_set_page(candidate);
-			return;
-		}
-	}
+	screen_app_set_page(next);
 }
 
 static bool is_counted_key(const struct zmk_keycode_state_changed *ev)

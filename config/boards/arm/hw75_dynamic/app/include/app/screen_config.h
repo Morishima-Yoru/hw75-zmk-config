@@ -8,6 +8,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+struct screen_pages;
+
 enum app_screen_page {
 	APP_SCREEN_PAGE_FUNCTIONS = 0,
 	APP_SCREEN_PAGE_VU,
@@ -54,6 +56,7 @@ int screen_config_set(const struct app_screen_config *cfg);
 uint8_t screen_config_page_get(void);
 int screen_config_page_set(uint8_t page);
 
+void screen_config_pages_get(struct screen_pages *out);
 void screen_config_page_order_get(uint8_t *order);
 uint8_t screen_config_page_disabled_get(uint8_t *disabled);
 bool screen_config_page_is_enabled(uint8_t page);
