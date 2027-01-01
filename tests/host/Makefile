@@ -4,7 +4,7 @@
 CC ?= cc
 CFLAGS ?= -std=c11 -Wall -Wextra -Werror -O2 -g
 ZMK_INCLUDE ?= $(if $(wildcard $(HOME)/hw75-zmk-build/zmk/app/include),$(HOME)/hw75-zmk-build/zmk/app/include,../../zmk/app/include)
-CPPFLAGS += -I../../config/models/include $(if $(wildcard $(ZMK_INCLUDE)),-isystem $(ZMK_INCLUDE))
+CPPFLAGS += -I../../config/models/include -I../../config/boards/arm/hw75_dynamic/app/include $(if $(wildcard $(ZMK_INCLUDE)),-isystem $(ZMK_INCLUDE))
 MODEL_DIR := ../../config/models
 
 TESTS := $(wildcard test_*.c)
