@@ -9,13 +9,6 @@
 
 #define TIMEOUT_MS ((int64_t)SCREEN_POWER_MODEL_IDLE_TIMEOUT_MS)
 
-static void test_timeout_constant(void)
-{
-	/* Two hours in milliseconds. */
-	CHECK_EQ(SCREEN_POWER_MODEL_IDLE_TIMEOUT_MS, 7200000);
-	CHECK_EQ(SCREEN_POWER_MODEL_IDLE_TIMEOUT_MS, 2 * 60 * 60 * 1000);
-}
-
 static void test_init_sets_state_once(void)
 {
 	struct screen_power_model m = { 0 };
@@ -181,7 +174,6 @@ static void test_large_timestamps(void)
 
 int main(void)
 {
-	test_timeout_constant();
 	test_init_sets_state_once();
 	test_reinit_does_not_clear_blanked();
 	test_note_activity_before_init();

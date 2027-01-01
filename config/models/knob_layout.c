@@ -10,14 +10,14 @@
 
 #include <app/knob_layout.h>
 
-bool knob_layout_entries_valid(const uint8_t *order, const uint8_t *disabled, uint8_t count)
+static bool knob_order_valid(const uint8_t *order, uint8_t count, uint8_t layers)
 {
 	uint32_t seen = 0;
 
 	for (uint8_t i = 0; i < count; i++) {
 		uint8_t layer = order[i];
 
-		if (layer >= count || (seen & (1U << layer)) != 0 || disabled[i] > 1) {
+		if (layer >= layers || (seen & (1U << layer)) != 0) {
 			return false;
 		}
 		seen |= 1U << layer;
@@ -26,34 +26,41 @@ bool knob_layout_entries_valid(const uint8_t *order, const uint8_t *disabled, ui
 	return true;
 }
 
-int knob_layout_set(uint8_t *out_disabled, const uint8_t *order, uint8_t order_count,
-		    const uint8_t *disabled, uint8_t disabled_count, uint8_t layers)
+bool knob_layout_entries_valid(const uint8_t *order, const uint8_t *disabled_flags, uint8_t layers)
 {
-	uint32_t seen = 0;
+	if (!knob_order_valid(order, layers, layers)) {
+		return false;
+	}
 
+	for (uint8_t i = 0; i < layers; i++) {
+		if (disabled_flags[i] > 1) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+int knob_layout_set(uint8_t *out_disabled, const uint8_t *order, uint8_t order_count,
+		    const uint8_t *disabled_layers, uint8_t disabled_count, uint8_t layers)
+{
 	if (out_disabled == NULL || order == NULL || order_count != layers ||
-	    (disabled_count > 0 && disabled == NULL)) {
+	    (disabled_count > 0 && disabled_layers == NULL)) {
+		return -EINVAL;
+	}
+	if (!knob_order_valid(order, order_count, layers)) {
 		return -EINVAL;
 	}
 
-	for (uint8_t i = 0; i < order_count; i++) {
-		uint8_t layer = order[i];
-
-		if (layer >= layers || (seen & (1U << layer)) != 0) {
-			return -EINVAL;
-		}
-		seen |= 1U << layer;
-	}
-
 	for (uint8_t i = 0; i < disabled_count; i++) {
-		if (disabled[i] >= layers) {
+		if (disabled_layers[i] >= layers) {
 			return -EINVAL;
 		}
 	}
 
 	memset(out_disabled, 0, layers);
 	for (uint8_t i = 0; i < disabled_count; i++) {
-		out_disabled[disabled[i]] = 1;
+		out_disabled[disabled_layers[i]] = 1;
 	}
 
 	return 0;

@@ -366,18 +366,8 @@ static void draw_chevron_meter(uint8_t *buffer, int x, int y, int dx, int dy,
 	if (!vu_chevron_geom_init(&g, x, y, dx, dy, offset10, width10)) {
 		return;
 	}
-	if (heat < 0.0f) {
-		heat = 0.0f;
-	}
-	if (heat > 100.0f) {
-		heat = 100.0f;
-	}
-	if (peak < heat) {
-		peak = heat;
-	}
-	if (peak > 100.0f) {
-		peak = 100.0f;
-	}
+	heat = clamp_pct(heat);
+	peak = clamp_pct(VU_MAX(peak, heat));
 
 	draw_style_line(buffer, x, y, x + dx, y - dy, 1);
 	draw_style_line(buffer, x, y, x + dx, y + dy, 1);
@@ -435,40 +425,40 @@ void vu_style_render_program(uint8_t *buffer, const uint8_t *program, size_t len
 	peak = clamp_pct(peak);
 
 	while (pc < len) {
+		size_t size = instruction_size(program[pc]);
+
+		if (size == 0) {
+			return;
+		}
+
 		const uint8_t *p = &program[pc + 1];
 
 		switch (program[pc]) {
 		case VU_OP_RECT_FILL:
 			draw_rect_fill(buffer, p[0], p[1], p[2], p[3]);
-			pc += 5;
 			break;
 		case VU_OP_RECT_FRAME:
 			draw_rect_frame(buffer, p[0], p[1], p[2], p[3]);
-			pc += 5;
 			break;
 		case VU_OP_HEAT_FILL:
 			draw_heat_fill(buffer, p[0], p[1], p[2], p[3], heat);
-			pc += 5;
 			break;
 		case VU_OP_GHOST_BAND:
 			draw_ghost_band(buffer, p[0], p[1], p[2], p[3], p[4], heat, peak);
-			pc += 6;
 			break;
 		case VU_OP_SEGMENTS:
 			draw_segments(buffer, p[0], p[1], p[2], p[3], p[4], p[5], heat);
-			pc += 7;
 			break;
 		case VU_OP_PEAK_BAR:
 			draw_peak_bar(buffer, p[0], p[1], p[2], p[3], p[4], peak);
-			pc += 6;
 			break;
 		case VU_OP_CHEVRON_METER:
 			draw_chevron_meter(buffer, p[0], p[1], p[2], p[3], p[4], p[5],
 					   p[6], heat, peak);
-			pc += 8;
 			break;
 		default:
 			return;
 		}
+		pc += size;
 	}
 }

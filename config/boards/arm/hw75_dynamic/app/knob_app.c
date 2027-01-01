@@ -24,8 +24,8 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/events/layer_state_changed.h>
 #include <app/events/knob_layout_changed.h>
 #include <app/events/knob_state_changed.h>
-#include <app/qmk_keycode.h>
 #include <app/knob_layout.h>
+#include <app/qmk_keycode.h>
 
 #include "knob_app.h"
 
