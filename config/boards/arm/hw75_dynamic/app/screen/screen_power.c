@@ -4,6 +4,7 @@
  */
 
 #include <app/screen_power.h>
+#include <app/screen_power_model.h>
 
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
@@ -17,14 +18,10 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/events/position_state_changed.h>
 #include <zmk/events/sensor_event.h>
 
-#define SCREEN_POWER_IDLE_TIMEOUT_MS (2ULL * 60ULL * 60ULL * 1000ULL)
-
 static const struct device *display_dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 
 static struct k_spinlock state_lock;
-static bool initialized;
-static bool blanked;
-static int64_t last_activity_ms;
+static struct screen_power_model model;
 
 static void idle_timer_cb(struct k_work *work);
 static void blank_work_cb(struct k_work *work);
@@ -45,15 +42,8 @@ static void blank_work_cb(struct k_work *work)
 {
 	ARG_UNUSED(work);
 
-	bool should_blank = false;
 	k_spinlock_key_t key = k_spin_lock(&state_lock);
-
-	if (initialized && !blanked &&
-	    k_uptime_get() - last_activity_ms >= SCREEN_POWER_IDLE_TIMEOUT_MS) {
-		blanked = true;
-		should_blank = true;
-	}
-
+	bool should_blank = screen_power_model_take_blank(&model, k_uptime_get());
 	k_spin_unlock(&state_lock, key);
 
 	if (should_blank) {
@@ -69,14 +59,8 @@ static void wake_work_cb(struct k_work *work)
 {
 	ARG_UNUSED(work);
 
-	bool should_wake = false;
 	k_spinlock_key_t key = k_spin_lock(&state_lock);
-
-	if (initialized && blanked) {
-		blanked = false;
-		should_wake = true;
-	}
-
+	bool should_wake = screen_power_model_take_wake(&model);
 	k_spin_unlock(&state_lock, key);
 
 	if (should_wake) {
@@ -96,36 +80,28 @@ void screen_power_init(void)
 	}
 
 	k_spinlock_key_t key = k_spin_lock(&state_lock);
+	bool started = screen_power_model_init(&model, k_uptime_get());
+	k_spin_unlock(&state_lock, key);
 
-	if (initialized) {
-		k_spin_unlock(&state_lock, key);
+	if (!started) {
 		return;
 	}
 
-	initialized = true;
-	blanked = false;
-	last_activity_ms = k_uptime_get();
-
-	k_spin_unlock(&state_lock, key);
-
-	k_work_reschedule(&idle_timer, K_MSEC(SCREEN_POWER_IDLE_TIMEOUT_MS));
+	k_work_reschedule(&idle_timer, K_MSEC(SCREEN_POWER_MODEL_IDLE_TIMEOUT_MS));
 }
 
 void screen_power_note_activity(void)
 {
+	bool wake = false;
 	k_spinlock_key_t key = k_spin_lock(&state_lock);
+	bool recorded = screen_power_model_note_activity(&model, k_uptime_get(), &wake);
+	k_spin_unlock(&state_lock, key);
 
-	if (!initialized) {
-		k_spin_unlock(&state_lock, key);
+	if (!recorded) {
 		return;
 	}
 
-	last_activity_ms = k_uptime_get();
-	bool wake = blanked;
-
-	k_spin_unlock(&state_lock, key);
-
-	k_work_reschedule(&idle_timer, K_MSEC(SCREEN_POWER_IDLE_TIMEOUT_MS));
+	k_work_reschedule(&idle_timer, K_MSEC(SCREEN_POWER_MODEL_IDLE_TIMEOUT_MS));
 
 	if (wake) {
 		k_work_submit_to_queue(zmk_display_work_q(), &wake_work);
