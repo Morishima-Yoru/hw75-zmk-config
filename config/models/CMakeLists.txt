@@ -2,5 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 zephyr_include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
+
 zephyr_library_sources(screen_pages.c)
 zephyr_library_sources(vu_meter_model.c)
+zephyr_library_sources(indicator_effect.c)
