@@ -13,6 +13,9 @@
 #include <app/knob_text.h>
 #include <app/qmk_keycode.h>
 
+/* Bound matches knob_layout's 32-bit layer bitmask. */
+#define KNOB_SETTINGS_MAX_LAYERS 32U
+
 _Static_assert(sizeof(struct knob_pref) == KNOB_SETTINGS_PREF_SIZE,
 	       "Knob pref size changed");
 _Static_assert(sizeof(struct knob_settings_pref_v1) == KNOB_SETTINGS_PREF_V1_SIZE,
@@ -57,6 +60,18 @@ static void apply_record(struct knob_pref *pref, uint8_t mode, int32_t ppr, floa
 	}
 }
 
+static void apply_loaded_record(struct knob_pref *prefs, uint8_t target, uint8_t mode,
+				int32_t ppr, float torque_limit, uint32_t key_up,
+				uint32_t key_down, const char *label, uint32_t icon,
+				bool allow_mouse)
+{
+	struct knob_pref next = prefs[target];
+
+	apply_record(&next, mode, ppr, torque_limit, key_up, key_down, label, icon,
+		     allow_mouse);
+	prefs[target] = next;
+}
+
 static uint8_t resolve_target(const char *name, const struct knob_pref *prefs, uint8_t layers,
 			      uint8_t fallback)
 {
@@ -74,7 +89,7 @@ knob_settings_layout_decode(const uint8_t *data, size_t len, uint8_t *order, uin
 			    uint8_t layers, uint8_t legacy_layers, uint8_t *keep_layer)
 {
 	if (data == NULL || order == NULL || disabled == NULL || layers == 0 ||
-	    legacy_layers >= layers) {
+	    layers > KNOB_SETTINGS_MAX_LAYERS || legacy_layers >= layers) {
 		return KNOB_SETTINGS_LAYOUT_INVALID_SIZE;
 	}
 
@@ -137,7 +152,8 @@ enum knob_settings_prefs_result
 knob_settings_prefs_decode(const uint8_t *data, size_t len, struct knob_pref *prefs,
 			   uint8_t layers, uint8_t legacy_layers, bool allow_mouse)
 {
-	if (data == NULL || prefs == NULL || layers == 0 || legacy_layers >= layers) {
+	if (data == NULL || prefs == NULL || layers == 0 || layers > KNOB_SETTINGS_MAX_LAYERS ||
+	    legacy_layers >= layers) {
 		return KNOB_SETTINGS_PREFS_INVALID_SIZE;
 	}
 
@@ -146,7 +162,10 @@ knob_settings_prefs_decode(const uint8_t *data, size_t len, struct knob_pref *pr
 	size_t current_len = sizeof(struct knob_pref) * (size_t)layers;
 
 	if (len == v1_len) {
-		for (uint8_t i = 0; i < legacy_layers; i++) {
+		uint32_t applied = 0;
+
+		/* Each record starts from its target's DT default; the last one wins. */
+		for (int i = (int)legacy_layers - 1; i >= 0; i--) {
 			struct knob_settings_pref_v1 record;
 
 			memcpy(&record, data + (size_t)i * sizeof(record), sizeof(record));
@@ -154,17 +173,23 @@ knob_settings_prefs_decode(const uint8_t *data, size_t len, struct knob_pref *pr
 				continue;
 			}
 
-			uint8_t target = resolve_target(record.name, prefs, layers, i);
+			uint8_t target = resolve_target(record.name, prefs, layers, (uint8_t)i);
+			if ((applied & (1U << target)) != 0) {
+				continue;
+			}
 
 			/* V1 records carry neither key bindings nor text/icon. */
-			apply_record(&prefs[target], record.mode, record.ppr, record.torque_limit,
-				     0, 0, NULL, 0, allow_mouse);
+			apply_loaded_record(prefs, target, record.mode, record.ppr,
+					    record.torque_limit, 0, 0, NULL, 0, allow_mouse);
+			applied |= 1U << target;
 		}
 		return KNOB_SETTINGS_PREFS_MIGRATED_V1;
 	}
 
 	if (len == v2_len) {
-		for (uint8_t i = 0; i < layers; i++) {
+		uint32_t applied = 0;
+
+		for (int i = (int)layers - 1; i >= 0; i--) {
 			struct knob_settings_pref_v2 record;
 
 			memcpy(&record, data + (size_t)i * sizeof(record), sizeof(record));
@@ -172,11 +197,16 @@ knob_settings_prefs_decode(const uint8_t *data, size_t len, struct knob_pref *pr
 				continue;
 			}
 
-			uint8_t target = resolve_target(record.name, prefs, layers, i);
+			uint8_t target = resolve_target(record.name, prefs, layers, (uint8_t)i);
+			if ((applied & (1U << target)) != 0) {
+				continue;
+			}
 
 			/* V2 records carry key bindings but no label or icon. */
-			apply_record(&prefs[target], record.mode, record.ppr, record.torque_limit,
-				     record.key_up, record.key_down, NULL, 0, allow_mouse);
+			apply_loaded_record(prefs, target, record.mode, record.ppr,
+					    record.torque_limit, record.key_up,
+					    record.key_down, NULL, 0, allow_mouse);
+			applied |= 1U << target;
 		}
 		return KNOB_SETTINGS_PREFS_MIGRATED_V2;
 	}
@@ -190,9 +220,9 @@ knob_settings_prefs_decode(const uint8_t *data, size_t len, struct knob_pref *pr
 				continue;
 			}
 
-			apply_record(&prefs[i], record.mode, record.ppr, record.torque_limit,
-				     record.key_up, record.key_down, record.label, record.icon,
-				     allow_mouse);
+			apply_loaded_record(prefs, i, record.mode, record.ppr,
+					    record.torque_limit, record.key_up, record.key_down,
+					    record.label, record.icon, allow_mouse);
 		}
 		return KNOB_SETTINGS_PREFS_CURRENT;
 	}

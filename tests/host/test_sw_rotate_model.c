@@ -231,6 +231,63 @@ static void test_write_pitch_mismatch_unsupported(void)
 	CHECK_EQ(memcmp(&info, &sentinel, sizeof(info)), 0);
 }
 
+static void test_write_width_not_multiple_of_bits_unsupported(void)
+{
+	const uint8_t src[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+	uint8_t dst[8];
+	struct sw_rotate_write_info info = {
+		.dst_x = 0x1234,
+		.dst_y = 0x2345,
+		.width = 0x3456,
+		.height = 0x4567,
+		.buf_size = 0x55667788,
+		.reveal = true,
+	};
+	const struct sw_rotate_write_info sentinel = info;
+	struct sw_rotate_model m = { 0 };
+
+	memset(dst, 0xAA, sizeof(dst));
+	CHECK_EQ(sw_rotate_model_init(&m, 12, 2, 2, 12, false), SW_ROTATE_INIT_OK);
+
+	CHECK_EQ(sw_rotate_model_write(&m, 0, 0, 12, 2, 12, sizeof(src), src, dst, &info),
+		 SW_ROTATE_TRANSFORM_UNSUPPORTED);
+	for (size_t i = 0; i < sizeof(dst); i++) {
+		CHECK_EQ(dst[i], 0xAA);
+	}
+	CHECK_EQ(memcmp(&info, &sentinel, sizeof(info)), 0);
+}
+
+static void test_write_buf_size_too_small_unsupported(void)
+{
+	const uint8_t src[] = { 10, 11, 12, 13, 14, 15 };
+	const uint8_t expected[] = { 14, 12, 10, 15, 13, 11 };
+	uint8_t dst[sizeof(expected)];
+	struct sw_rotate_write_info info = {
+		.dst_x = 0x1234,
+		.dst_y = 0x2345,
+		.width = 0x3456,
+		.height = 0x4567,
+		.buf_size = 0x55667788,
+		.reveal = true,
+	};
+	const struct sw_rotate_write_info sentinel = info;
+	struct sw_rotate_model m = { 0 };
+
+	CHECK_EQ(sw_rotate_model_init(&m, 16, 3, 3, 16, false), SW_ROTATE_INIT_OK);
+
+	memset(dst, 0xAA, sizeof(dst));
+	CHECK_EQ(sw_rotate_model_write(&m, 0, 0, 16, 3, 16, sizeof(src) - 1, src, dst, &info),
+		 SW_ROTATE_TRANSFORM_UNSUPPORTED);
+	for (size_t i = 0; i < sizeof(dst); i++) {
+		CHECK_EQ(dst[i], 0xAA);
+	}
+	CHECK_EQ(memcmp(&info, &sentinel, sizeof(info)), 0);
+
+	CHECK_EQ(sw_rotate_model_write(&m, 0, 0, 16, 3, 16, sizeof(src), src, dst, &info),
+		 SW_ROTATE_TRANSFORM_OK);
+	CHECK_EQ(memcmp(dst, expected, sizeof(expected)), 0);
+}
+
 static void test_write_null_arguments_unsupported(void)
 {
 	const uint8_t src[] = { 10, 11, 12, 13, 14, 15 };
@@ -404,6 +461,8 @@ int main(void)
 	test_transform_width8_height1();
 	test_transform_matches_reference_across_dimensions();
 	test_write_pitch_mismatch_unsupported();
+	test_write_width_not_multiple_of_bits_unsupported();
+	test_write_buf_size_too_small_unsupported();
 	test_write_null_arguments_unsupported();
 	test_write_info_descriptor_fields();
 	test_write_info_dst_coordinates();

@@ -141,8 +141,7 @@ static int on_keymap_binding_released(struct zmk_behavior_binding *binding,
 
 	k_work_cancel_delayable(&slot->long_work);
 
-	if (result == KEY_PRESS_RESULT_SHORT_TAP &&
-	    screen_app_handle_short_press(slot->key)) {
+	if (result == KEY_PRESS_RESULT_SHORT_TAP && screen_app_handle_short_press(slot->key)) {
 		lvkp_enqueue(slot->key, LV_INDEV_STATE_PRESSED);
 		lvkp_enqueue(slot->key, LV_INDEV_STATE_RELEASED);
 	}

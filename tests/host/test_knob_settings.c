@@ -828,6 +828,61 @@ static void test_prefs_decode_v1_migrate(void)
 		   "layer_5", KNOB_TEXT_ICON_DEFAULT);
 }
 
+static void test_prefs_decode_migration_target_collision(void)
+{
+	static const char *const names[3] = { "A", "B", "C" };
+	struct knob_pref prefs[3];
+	uint8_t v1[2 * KNOB_SETTINGS_PREF_V1_SIZE];
+	uint8_t v2[3 * KNOB_SETTINGS_PREF_V2_SIZE];
+
+	for (uint8_t i = 0; i < 3; i++) {
+		make_default_pref(&prefs[i], names[i], (uint8_t)(1 + i), (int32_t)(40 + i),
+				  1.0f + (float)i, (uint32_t)(0x04 + i),
+				  (uint32_t)(0x10 + i), names[i], KNOB_TEXT_ICON_DEFAULT);
+	}
+
+	/* Two v1 records resolve to C; the last must start from C's default. */
+	memset(v1, 0, sizeof(v1));
+	build_v1_record(v1 + 0 * KNOB_SETTINGS_PREF_V1_SIZE, true, "C", 4, 20, 2.0f);
+	build_v1_record(v1 + 1 * KNOB_SETTINGS_PREF_V1_SIZE, true, "C", 9, -5, 9.0f);
+	CHECK_EQ(knob_settings_prefs_decode(v1, sizeof(v1), prefs, 3, 2, false),
+		 KNOB_SETTINGS_PREFS_MIGRATED_V1);
+	check_pref(&prefs[0], false, "A", 1, 40, 1.0f, 0x04, 0x10, "A", KNOB_TEXT_ICON_DEFAULT);
+	check_pref(&prefs[1], false, "B", 2, 41, 2.0f, 0x05, 0x11, "B", KNOB_TEXT_ICON_DEFAULT);
+	check_pref(&prefs[2], true, "C", 3, 42, 9.0f, 0, 0, "C", KNOB_TEXT_ICON_DEFAULT);
+
+	/* A matched record and an unmatched fallback can also hit the same layer. */
+	for (uint8_t i = 0; i < 3; i++) {
+		make_default_pref(&prefs[i], names[i], (uint8_t)(1 + i), (int32_t)(40 + i),
+				  1.0f + (float)i, (uint32_t)(0x04 + i),
+				  (uint32_t)(0x10 + i), names[i], KNOB_TEXT_ICON_DEFAULT);
+	}
+	memset(v1, 0, sizeof(v1));
+	build_v1_record(v1 + 0 * KNOB_SETTINGS_PREF_V1_SIZE, true, "B", 5, 50, 1.5f);
+	build_v1_record(v1 + 1 * KNOB_SETTINGS_PREF_V1_SIZE, true, "missing", 9, 0, 4.5f);
+	CHECK_EQ(knob_settings_prefs_decode(v1, sizeof(v1), prefs, 3, 2, false),
+		 KNOB_SETTINGS_PREFS_MIGRATED_V1);
+	check_pref(&prefs[0], false, "A", 1, 40, 1.0f, 0x04, 0x10, "A", KNOB_TEXT_ICON_DEFAULT);
+	check_pref(&prefs[1], true, "B", 2, 41, 4.5f, 0, 0, "B", KNOB_TEXT_ICON_DEFAULT);
+	check_pref(&prefs[2], false, "C", 3, 42, 3.0f, 0x06, 0x12, "C", KNOB_TEXT_ICON_DEFAULT);
+
+	/* Same collision rule for v2, with per-field fallback to defaults. */
+	for (uint8_t i = 0; i < 3; i++) {
+		make_default_pref(&prefs[i], names[i], (uint8_t)(1 + i), (int32_t)(40 + i),
+				  1.0f + (float)i, (uint32_t)(0x04 + i),
+				  (uint32_t)(0x10 + i), names[i], KNOB_TEXT_ICON_DEFAULT);
+	}
+	memset(v2, 0, sizeof(v2));
+	build_v2_record(v2 + 0 * KNOB_SETTINGS_PREF_V2_SIZE, true, "C", 5, 25, 2.5f, 0x04, 0x05);
+	build_v2_record(v2 + 1 * KNOB_SETTINGS_PREF_V2_SIZE, false, "C", 6, 60, 6.0f, 0x07, 0x08);
+	build_v2_record(v2 + 2 * KNOB_SETTINGS_PREF_V2_SIZE, true, "C", 8, 0, 4.5f, 0x06, 0x03);
+	CHECK_EQ(knob_settings_prefs_decode(v2, sizeof(v2), prefs, 3, 2, false),
+		 KNOB_SETTINGS_PREFS_MIGRATED_V2);
+	check_pref(&prefs[0], false, "A", 1, 40, 1.0f, 0x04, 0x10, "A", KNOB_TEXT_ICON_DEFAULT);
+	check_pref(&prefs[1], false, "B", 2, 41, 2.0f, 0x05, 0x11, "B", KNOB_TEXT_ICON_DEFAULT);
+	check_pref(&prefs[2], true, "C", 3, 42, 4.5f, 0x06, 0x12, "C", KNOB_TEXT_ICON_DEFAULT);
+}
+
 static void test_prefs_decode_invalid_sizes(void)
 {
 	struct knob_pref prefs[TEST_LAYERS];
@@ -1350,6 +1405,7 @@ int main(void)
 	test_prefs_decode_v2_fallback_truncated_name();
 	test_prefs_decode_v2_invalid_fields();
 	test_prefs_decode_v1_migrate();
+	test_prefs_decode_migration_target_collision();
 	test_prefs_decode_invalid_sizes();
 	test_prefs_decode_invalid_args();
 	test_keycode_validity();

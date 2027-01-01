@@ -111,7 +111,7 @@ static bool motor_demo = false;
 
 static struct knob_pref knob_prefs[KEYMAP_LAYERS_NUM];
 
-static bool knob_app_mouse_enabled(void)
+bool knob_app_mouse_enabled(void)
 {
 #if defined(CONFIG_HW75_HID_MOUSE)
 	return true;
@@ -240,7 +240,11 @@ static int knob_app_settings_load_cb(const char *name, size_t len, settings_read
 			return 0;
 		}
 		if (res == KNOB_SETTINGS_LAYOUT_INVALID_DATA) {
-			LOG_ERR("Invalid knob layout");
+			if (len == 1U + 2U * KNOB_LEGACY_LAYERS) {
+				LOG_ERR("Invalid legacy knob layout");
+			} else {
+				LOG_ERR("Invalid knob layout");
+			}
 			return 0;
 		}
 
@@ -351,24 +355,9 @@ enum knob_function_kind knob_app_get_function_kind(uint8_t layer_id)
 	return KNOB_FUNCTION_KEYBIND;
 }
 
-bool knob_app_label_valid(const char *label)
-{
-	return knob_text_label_valid(label);
-}
-
-bool knob_app_icon_valid(uint32_t icon)
-{
-	return knob_text_icon_valid(icon);
-}
-
 uint32_t knob_app_qmk_keycode_to_zmk(uint32_t code)
 {
 	return qmk_keycode_to_zmk(code);
-}
-
-bool knob_app_keycode_valid(uint32_t code)
-{
-	return knob_settings_keycode_valid(code, knob_app_mouse_enabled());
 }
 
 uint32_t knob_app_get_keybind_raw_key(bool clockwise)
@@ -493,10 +482,10 @@ void knob_app_set_pref(uint8_t layer_id, struct knob_pref *pref)
 
 	struct knob_pref next = *pref;
 	memcpy(next.name, knob_prefs[layer_id].name, KNOB_PREF_NAME_LEN);
-	if (!knob_app_label_valid(next.label)) {
+	if (!knob_text_label_valid(next.label)) {
 		knob_text_copy_label(next.label, knob_prefs[layer_id].label);
 	}
-	if (!knob_app_icon_valid(next.icon)) {
+	if (!knob_text_icon_valid(next.icon)) {
 		next.icon = knob_prefs[layer_id].icon;
 	}
 

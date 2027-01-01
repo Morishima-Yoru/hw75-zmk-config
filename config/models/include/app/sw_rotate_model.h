@@ -51,10 +51,11 @@ void sw_rotate_model_reveal(struct sw_rotate_model *model);
 /*
  * Rotate a MONO_VTILED byte buffer into dst and describe the resulting write.
  * Returns SW_ROTATE_TRANSFORM_UNSUPPORTED without touching dst or out when any
- * pointer is NULL or pitch != width. Does not mutate the model; the caller
+ * pointer is NULL, pitch != width, width is not a multiple of 8, or buf_size is
+ * smaller than the rotated pixel buffer. Does not mutate the model; the caller
  * commits reveal with sw_rotate_model_reveal() after a successful write.
  */
 enum sw_rotate_transform_result
-sw_rotate_model_write(struct sw_rotate_model *model, uint16_t x, uint16_t y, uint16_t width,
-		      uint16_t height, uint32_t pitch, uint32_t buf_size, const uint8_t *src,
-		      uint8_t *dst, struct sw_rotate_write_info *out);
+sw_rotate_model_write(const struct sw_rotate_model *model, uint16_t x, uint16_t y,
+		      uint16_t width, uint16_t height, uint32_t pitch, uint32_t buf_size,
+		      const uint8_t *src, uint8_t *dst, struct sw_rotate_write_info *out);

@@ -24,9 +24,7 @@ enum knob_function_kind knob_app_get_function_kind(uint8_t layer_id);
 uint32_t knob_app_get_keybind_key(bool clockwise);
 uint32_t knob_app_get_keybind_raw_key(bool clockwise);
 uint32_t knob_app_qmk_keycode_to_zmk(uint32_t code);
-bool knob_app_keycode_valid(uint32_t code);
-bool knob_app_label_valid(const char *label);
-bool knob_app_icon_valid(uint32_t icon);
+bool knob_app_mouse_enabled(void);
 bool knob_app_is_layer_disabled(uint8_t layer_id);
 const uint8_t *knob_app_get_layer_order(void);
 int knob_app_set_layout(const uint8_t *order, uint8_t order_count, const uint8_t *disabled,

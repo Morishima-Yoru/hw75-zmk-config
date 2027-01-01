@@ -81,16 +81,30 @@ struct knob_pref_update {
 	uint32_t key_down;
 };
 
+/*
+ * Decodes a versioned knob layout record into order/disabled (migrating v1/v2).
+ * Outputs and keep_layer are untouched unless the result is CURRENT or MIGRATED_*.
+ * Invalid arguments are reported as INVALID_SIZE; keep_layer may be NULL.
+ */
 enum knob_settings_layout_result
 knob_settings_layout_decode(const uint8_t *data, size_t len, uint8_t *order, uint8_t *disabled,
 			    uint8_t layers, uint8_t legacy_layers, uint8_t *keep_layer);
 
+/*
+ * Decodes versioned knob prefs into defaults in place. Each migrated record starts
+ * from its target layer's default; if several records target one layer, the last
+ * active record wins. Invalid arguments return INVALID_SIZE without touching prefs.
+ */
 enum knob_settings_prefs_result
 knob_settings_prefs_decode(const uint8_t *data, size_t len, struct knob_pref *prefs,
 			   uint8_t layers, uint8_t legacy_layers, bool allow_mouse);
 
 bool knob_settings_keycode_valid(uint32_t code, bool allow_mouse);
 
+/*
+ * Applies an active preference update atomically: on any invalid field it returns
+ * false and leaves *pref untouched; on success it sets active and commits all fields.
+ */
 bool knob_settings_pref_update(struct knob_pref *pref, const struct knob_pref_update *update,
 			       const float *default_torque_limits, uint8_t limit_count,
 			       bool allow_mouse);

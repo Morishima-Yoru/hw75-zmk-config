@@ -14,6 +14,7 @@
 #include <knob/drivers/knob.h>
 #include <knob/drivers/motor.h>
 
+#include <app/knob_settings.h>
 #include <knob_app.h>
 
 #include <pb_encode.h>
@@ -197,15 +198,6 @@ static bool handle_knob_set_layout(const usb_comm_MessageH2D *h2d, usb_comm_Mess
 USB_COMM_HANDLER_DEFINE(usb_comm_Action_KNOB_SET_LAYOUT, usb_comm_MessageD2H_knob_layout_result_tag,
 			handle_knob_set_layout);
 
-static bool knob_mouse_allowed(void)
-{
-#if defined(CONFIG_HW75_HID_MOUSE)
-	return true;
-#else
-	return false;
-#endif
-}
-
 static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *d2h,
 				    const void *bytes, uint32_t bytes_len)
 {
@@ -243,7 +235,7 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 
 		if (!knob_settings_pref_update(&next, &update, default_torque_limits,
 					       (uint8_t)ARRAY_SIZE(default_torque_limits),
-					       knob_mouse_allowed())) {
+					       knob_app_mouse_enabled())) {
 			return false;
 		}
 
