@@ -25,6 +25,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <app/events/knob_layout_changed.h>
 #include <app/events/knob_state_changed.h>
 #include <app/qmk_keycode.h>
+#include <app/knob_layout.h>
 
 #include "knob_app.h"
 
@@ -78,9 +79,6 @@ static const struct knob_pref layer_prefs[KEYMAP_LAYERS_NUM] = { DT_FOREACH_CHIL
 #define LAYER_ORDER_INIT(node) DT_NODE_CHILD_IDX(node),
 #define LAYER_DISABLED_INIT(node) ((DT_NODE_CHILD_IDX(node) == 0) ? 0 : 1),
 
-#define KNOB_LAYOUT_VERSION 3
-#define KNOB_LAYOUT_VERSION_V2 2
-#define KNOB_LAYOUT_VERSION_LEGACY 1
 #define KNOB_LEGACY_LAYERS (KEYMAP_LAYERS_NUM - 1)
 
 struct knob_layout {
@@ -220,22 +218,6 @@ void knob_app_set_demo(bool demo)
 	}));
 }
 
-static bool knob_layout_entries_valid(const uint8_t *order, const uint8_t *disabled, uint8_t count)
-{
-	uint32_t seen = 0;
-
-	for (uint8_t i = 0; i < count; i++) {
-		uint8_t layer = order[i];
-
-		if (layer >= count || (seen & BIT(layer)) != 0 || disabled[i] > 1) {
-			return false;
-		}
-		seen |= BIT(layer);
-	}
-
-	return true;
-}
-
 static bool knob_layout_valid(const struct knob_layout *layout)
 {
 	return layout->version == KNOB_LAYOUT_VERSION &&
@@ -260,33 +242,8 @@ static void knob_app_migrate_layout(const uint8_t *order, const uint8_t *disable
 	struct knob_layout migrated = {
 		.version = KNOB_LAYOUT_VERSION,
 	};
-	uint8_t pos = 0;
-	uint8_t keep = 0;
-	bool found = false;
-
-	/* The legacy keybind slot is the only pre-v3 slot that emits keys. */
-	if (old_layers == KEYMAP_LAYERS_NUM && !disabled[KEYMAP_LAYERS_NUM - 1]) {
-		keep = KEYMAP_LAYERS_NUM - 1;
-		found = true;
-	}
-
-	for (uint8_t i = 0; i < old_layers; i++) {
-		uint8_t layer = order[i];
-
-		migrated.order[pos++] = layer;
-		if (!found && !disabled[layer]) {
-			keep = layer;
-			found = true;
-		}
-	}
-
-	for (uint8_t layer = old_layers; layer < KEYMAP_LAYERS_NUM; layer++) {
-		migrated.order[pos++] = layer;
-	}
-
-	for (uint8_t layer = 0; layer < KEYMAP_LAYERS_NUM; layer++) {
-		migrated.disabled[layer] = layer == keep ? 0 : 1;
-	}
+	uint8_t keep = knob_layout_migrate(migrated.order, migrated.disabled, order, disabled,
+					   old_layers, KEYMAP_LAYERS_NUM);
 
 	current_layout = migrated;
 	LOG_DBG("Migrated knob layout, enabled layer %u", keep);
@@ -699,15 +656,11 @@ static void knob_app_activate_first_enabled(void)
 		return;
 	}
 
-	for (uint8_t i = 0; i < KEYMAP_LAYERS_NUM; i++) {
-		uint8_t candidate = current_layout.order[i];
+	int candidate = knob_layout_first_enabled(current_layout.order, current_layout.disabled,
+						  KEYMAP_LAYERS_NUM);
 
-		if (!current_layout.disabled[candidate]) {
-			if (candidate != active) {
-				zmk_keymap_layer_to(candidate);
-			}
-			return;
-		}
+	if (candidate >= 0 && candidate != active) {
+		zmk_keymap_layer_to((uint8_t)candidate);
 	}
 }
 
@@ -715,32 +668,14 @@ int knob_app_set_layout(const uint8_t *order, uint8_t order_count, const uint8_t
 			uint8_t disabled_count)
 {
 	struct knob_layout next = current_layout;
-	uint32_t seen = 0;
+	int ret = knob_layout_set(next.disabled, order, order_count, disabled, disabled_count,
+				  KEYMAP_LAYERS_NUM);
 
-	if (order == NULL || order_count != KEYMAP_LAYERS_NUM ||
-	    (disabled_count > 0 && disabled == NULL)) {
-		return -EINVAL;
+	if (ret != 0) {
+		return ret;
 	}
 
-	for (uint8_t i = 0; i < order_count; i++) {
-		uint8_t layer = order[i];
-
-		if (layer >= KEYMAP_LAYERS_NUM || (seen & BIT(layer)) != 0) {
-			return -EINVAL;
-		}
-		seen |= BIT(layer);
-		next.order[i] = layer;
-	}
-
-	memset(next.disabled, 0, sizeof(next.disabled));
-	for (uint8_t i = 0; i < disabled_count; i++) {
-		uint8_t layer = disabled[i];
-
-		if (layer >= KEYMAP_LAYERS_NUM) {
-			return -EINVAL;
-		}
-		next.disabled[layer] = 1;
-	}
+	memcpy(next.order, order, KEYMAP_LAYERS_NUM);
 
 	current_layout = next;
 	knob_app_save_layout();
