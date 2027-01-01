@@ -60,8 +60,6 @@ void screen_config_pages_get(struct screen_pages *out);
 void screen_config_page_order_get(uint8_t *order);
 uint8_t screen_config_page_disabled_get(uint8_t *disabled);
 bool screen_config_page_is_enabled(uint8_t page);
-int screen_config_pages_validate(const uint8_t *order, uint8_t order_count,
-				 const uint8_t *disabled, uint8_t disabled_count);
 int screen_config_pages_set(const uint8_t *order, uint8_t order_count,
 			    const uint8_t *disabled, uint8_t disabled_count);
 

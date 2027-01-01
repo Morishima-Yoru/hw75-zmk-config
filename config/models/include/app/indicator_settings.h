@@ -47,7 +47,7 @@ struct indicator_settings_v2 {
 	uint16_t hue;
 	uint8_t saturation;
 	uint8_t effect;
-	uint16_t reserved; // Keeps layout distinct from legacy 8-byte settings.
+	uint16_t reserved; /* Keeps layout distinct from legacy 8-byte settings. */
 };
 
 enum indicator_settings_decode_result {
@@ -57,8 +57,6 @@ enum indicator_settings_decode_result {
 };
 
 struct indicator_settings_update {
-	bool has_enable;
-	bool enable;
 	bool has_brightness;
 	uint32_t brightness;
 	bool has_hue;

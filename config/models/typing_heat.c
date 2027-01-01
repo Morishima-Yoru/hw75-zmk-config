@@ -13,6 +13,13 @@ void typing_heat_reset(struct typing_heat *h, int64_t now_ms)
 	h->last_update_ms = now_ms;
 }
 
+void typing_heat_snap_below(struct typing_heat *h, float threshold)
+{
+	if (h->value < threshold) {
+		h->value = 0.0f;
+	}
+}
+
 uint32_t typing_heat_effective_half_life(uint16_t half_life_ms)
 {
 	return half_life_ms < 1 ? 1U : half_life_ms;

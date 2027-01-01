@@ -5,10 +5,10 @@
 
 #pragma once
 
-#include <app/typing_heat.h>
-
 #include <stdbool.h>
 #include <stdint.h>
+
+#include <app/typing_heat.h>
 
 enum pet_cat_frame {
 	PET_FRAME_IDLE = 0,

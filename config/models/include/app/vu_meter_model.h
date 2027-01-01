@@ -5,10 +5,10 @@
 
 #pragma once
 
-#include <app/typing_heat.h>
-
 #include <stdbool.h>
 #include <stdint.h>
+
+#include <app/typing_heat.h>
 
 #define VU_METER_MODEL_BUCKET_MS 50U
 #define VU_METER_MODEL_BUCKETS_PER_SEC (1000U / VU_METER_MODEL_BUCKET_MS)

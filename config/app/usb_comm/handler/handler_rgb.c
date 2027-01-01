@@ -145,8 +145,6 @@ static bool handle_rgb_set_indicator(const usb_comm_MessageH2D *h2d, usb_comm_Me
 {
 	const usb_comm_RgbIndicator *req = &h2d->payload.rgb_indicator;
 	const struct indicator_settings_update update = {
-		.has_enable = req->has_enable,
-		.enable = req->enable,
 		.has_brightness = req->has_brightness,
 		.brightness = req->brightness,
 		.has_hue = req->has_hue,

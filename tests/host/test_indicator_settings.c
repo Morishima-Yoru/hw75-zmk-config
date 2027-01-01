@@ -104,8 +104,6 @@ static void test_update_validation(void)
 	CHECK_EQ(indicator_settings_update_valid(NULL), false);
 
 	memset(&update, 0, sizeof(update));
-	update.has_enable = true;
-	update.enable = true;
 	CHECK_EQ(indicator_settings_update_valid(&update), true);
 
 	memset(&update, 0, sizeof(update));
@@ -138,7 +136,6 @@ static void test_update_validation(void)
 
 	/* Absent fields are ignored even when their values are out of range. */
 	memset(&update, 0, sizeof(update));
-	update.enable = true;
 	update.brightness = 999;
 	update.hue = 999;
 	update.saturation = 999;
@@ -147,8 +144,6 @@ static void test_update_validation(void)
 
 	/* A combined request is rejected as a whole when any present field is invalid. */
 	memset(&update, 0, sizeof(update));
-	update.has_enable = true;
-	update.enable = true;
 	update.has_brightness = true;
 	update.brightness = 128;
 	update.has_hue = true;

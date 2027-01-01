@@ -101,7 +101,7 @@ void knob_text_copy_label(char dest[KNOB_TEXT_LABEL_LEN], const char *src)
 
 bool knob_text_icon_valid(uint32_t icon)
 {
-	return icon >= KNOB_TEXT_ICON_MIN && icon <= KNOB_TEXT_ICON_MAX;
+	return KNOB_TEXT_ICON_VALID(icon);
 }
 
 uint32_t knob_text_icon_or_default(uint32_t icon)

@@ -163,14 +163,6 @@ bool screen_config_page_is_enabled(uint8_t page)
 	return screen_pages_is_enabled(&pages, page);
 }
 
-int screen_config_pages_validate(const uint8_t *order, uint8_t order_count,
-				 const uint8_t *disabled, uint8_t disabled_count)
-{
-	struct screen_pages pages;
-
-	return screen_pages_build(order, order_count, disabled, disabled_count, &pages);
-}
-
 int screen_config_pages_set(const uint8_t *order, uint8_t order_count,
 			    const uint8_t *disabled, uint8_t disabled_count)
 {

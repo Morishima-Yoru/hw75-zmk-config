@@ -78,10 +78,8 @@ void vu_meter_model_tick(struct vu_meter_model *m, int64_t now_ms, uint16_t half
 		m->buckets[slot] = (uint16_t)(next > UINT16_MAX ? UINT16_MAX : next);
 	}
 
-	if (heat < VU_HEAT_SNAP) {
-		m->heat.value = 0.0f;
-		heat = 0.0f;
-	}
+	typing_heat_snap_below(&m->heat, VU_HEAT_SNAP);
+	heat = typing_heat_value(&m->heat);
 	if (m->peak > TYPING_HEAT_MAX) {
 		m->peak = TYPING_HEAT_MAX;
 	}

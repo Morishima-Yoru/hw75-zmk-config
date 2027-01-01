@@ -169,7 +169,7 @@ static int indicator_settings_load_cb(const char *name, size_t len, settings_rea
 		return 0;
 	}
 	if (result != INDICATOR_SETTINGS_DECODE_OK) {
-		LOG_ERR("Invalid indicator settings size: %d", len);
+		LOG_ERR("Failed to decode indicator settings");
 		return 0;
 	}
 

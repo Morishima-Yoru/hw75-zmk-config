@@ -113,6 +113,24 @@ static void test_half_life_clamp(void)
 	CHECK_NEAR(typing_heat_value(&h), 12.5, 1e-4);
 }
 
+static void test_snap_below(void)
+{
+	struct typing_heat h;
+
+	typing_heat_reset(&h, 0);
+	h.value = 0.005f;
+	typing_heat_snap_below(&h, 0.01f);
+	CHECK_NEAR(typing_heat_value(&h), 0.0, 0.0);
+
+	h.value = 0.01f;
+	typing_heat_snap_below(&h, 0.01f);
+	CHECK_NEAR(typing_heat_value(&h), 0.01, 1e-6);
+
+	h.value = 0.02f;
+	typing_heat_snap_below(&h, 0.01f);
+	CHECK_NEAR(typing_heat_value(&h), 0.02, 1e-6);
+}
+
 static void test_monotonic_timestamps(void)
 {
 	struct typing_heat h;
@@ -146,6 +164,7 @@ int main(void)
 	test_decay_and_zero_keys();
 	test_reset_gap_boundary();
 	test_half_life_clamp();
+	test_snap_below();
 	test_monotonic_timestamps();
 
 	TEST_RETURN();

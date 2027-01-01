@@ -23,6 +23,7 @@ enum typing_heat_result {
 };
 
 void typing_heat_reset(struct typing_heat *h, int64_t now_ms);
+void typing_heat_snap_below(struct typing_heat *h, float threshold);
 enum typing_heat_result typing_heat_update(struct typing_heat *h, int64_t now_ms,
 					   uint16_t half_life_ms, uint32_t keys);
 uint32_t typing_heat_effective_half_life(uint16_t half_life_ms);

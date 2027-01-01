@@ -156,7 +156,6 @@ ZMK_EVENT_IMPL(app_knob_state_changed);
 ZMK_EVENT_IMPL(app_knob_layout_changed);
 
 static void knob_app_apply_pref(uint8_t layer_id);
-static void knob_app_copy_label(char dest[KNOB_PREF_LABEL_LEN], const char *src);
 
 static void knob_app_calibrate(struct k_work *work)
 {
@@ -281,7 +280,7 @@ static void knob_app_store_loaded_pref(uint8_t target, bool active, enum knob_mo
 		next.key_down = key_down;
 	}
 	if (label != NULL && knob_app_label_valid(label)) {
-		knob_app_copy_label(next.label, label);
+		knob_text_copy_label(next.label, label);
 	}
 	if (knob_app_icon_valid(icon)) {
 		next.icon = icon;
@@ -520,11 +519,6 @@ bool knob_app_icon_valid(uint32_t icon)
 	return knob_text_icon_valid(icon);
 }
 
-static void knob_app_copy_label(char dest[KNOB_PREF_LABEL_LEN], const char *src)
-{
-	knob_text_copy_label(dest, src);
-}
-
 uint32_t knob_app_qmk_keycode_to_zmk(uint32_t code)
 {
 	return qmk_keycode_to_zmk(code);
@@ -664,7 +658,7 @@ void knob_app_set_pref(uint8_t layer_id, struct knob_pref *pref)
 	struct knob_pref next = *pref;
 	memcpy(next.name, knob_prefs[layer_id].name, KNOB_PREF_NAME_LEN);
 	if (!knob_app_label_valid(next.label)) {
-		knob_app_copy_label(next.label, knob_prefs[layer_id].label);
+		knob_text_copy_label(next.label, knob_prefs[layer_id].label);
 	}
 	if (!knob_app_icon_valid(next.icon)) {
 		next.icon = knob_prefs[layer_id].icon;
