@@ -16,22 +16,13 @@ LOG_MODULE_REGISTER(uart_slip, CONFIG_UART_SLIP_LOG_LEVEL);
 
 #include <zephyr/sys/ring_buffer.h>
 
-#define SLIP_END 0300
-#define SLIP_ESC 0333
-#define SLIP_ESC_END 0334
-#define SLIP_ESC_ESC 0335
-
-enum uart_slip_state {
-	STATE_SKIP,
-	STATE_BYTE,
-	STATE_ESC,
-};
+#include <app/slip_frame.h>
 
 struct uart_slip_data {
 	uint8_t rx_buf[CONFIG_UART_SLIP_RX_RING_BUFFER_SIZE];
 	struct ring_buf rx_rb;
 
-	enum uart_slip_state state;
+	struct slip_frame_decoder decoder;
 };
 
 struct uart_slip_config {
@@ -43,27 +34,21 @@ int uart_slip_send(const struct device *dev, const uint8_t *buf, uint32_t len)
 	const struct uart_slip_config *config = dev->config;
 
 	uint8_t b;
+	uint8_t encoded[2];
 
 	LOG_HEXDUMP_DBG(buf, len, "TX");
 
-	uart_poll_out(config->uart, SLIP_END);
+	uart_poll_out(config->uart, SLIP_FRAME_END);
 	while (len--) {
+		uint32_t count;
+
 		b = *buf++;
-		switch (b) {
-		case SLIP_END:
-			uart_poll_out(config->uart, SLIP_ESC);
-			uart_poll_out(config->uart, SLIP_ESC_END);
-			break;
-		case SLIP_ESC:
-			uart_poll_out(config->uart, SLIP_ESC);
-			uart_poll_out(config->uart, SLIP_ESC_ESC);
-			break;
-		default:
-			uart_poll_out(config->uart, b);
-			break;
+		count = slip_frame_encode_byte(b, encoded);
+		for (uint32_t i = 0; i < count; i++) {
+			uart_poll_out(config->uart, encoded[i]);
 		}
 	}
-	uart_poll_out(config->uart, SLIP_END);
+	uart_poll_out(config->uart, SLIP_FRAME_END);
 
 	return 0;
 }
@@ -76,45 +61,23 @@ int uart_slip_receive(const struct device *dev, uint8_t *buf, uint32_t limit, ui
 
 	*len = 0;
 	while (*len <= limit) {
+		uint8_t out = 0;
+
 		if (!ring_buf_get(&data->rx_rb, &b, 1)) {
 			k_usleep(10);
 			continue;
 		}
 
-		switch (data->state) {
-		case STATE_SKIP: {
-			if (b == SLIP_END) {
-				data->state = STATE_BYTE;
-			}
-		} break;
-		case STATE_BYTE: {
-			if (b == SLIP_ESC) {
-				data->state = STATE_ESC;
-			} else if (b == SLIP_END) {
-				if (*len > 0) {
-					LOG_HEXDUMP_DBG(buf, *len, "RX");
-					return 0;
-				}
-			} else {
-				*(buf + *len) = b;
-				*len += 1;
-			}
-		} break;
-		case STATE_ESC: {
-			if (b == SLIP_ESC_END) {
-				*(buf + *len) = SLIP_END;
-				*len += 1;
-				data->state = STATE_BYTE;
-			} else if (b == SLIP_ESC_ESC) {
-				*(buf + *len) = SLIP_ESC;
-				*len += 1;
-				data->state = STATE_BYTE;
-			} else {
-				// this state is unnormal
-				// skip all following bytes until next SLIP_END
-				data->state = STATE_SKIP;
-			}
-		} break;
+		switch (slip_frame_decode(&data->decoder, b, *len, &out)) {
+		case SLIP_FRAME_DECODE_BYTE:
+			*(buf + *len) = out;
+			*len += 1;
+			break;
+		case SLIP_FRAME_DECODE_COMPLETE:
+			LOG_HEXDUMP_DBG(buf, *len, "RX");
+			return 0;
+		default:
+			break;
 		}
 
 		k_yield();
@@ -184,7 +147,7 @@ int uart_slip_init(const struct device *dev)
 
 #define UART_SLIP_INST(n)                                                                          \
 	static struct uart_slip_data uart_slip_data_##n = {                                        \
-		.state = STATE_SKIP,                                                               \
+		.decoder = SLIP_FRAME_DECODER_INIT,                                                \
 	};                                                                                         \
                                                                                                    \
 	static const struct uart_slip_config uart_slip_config_##n = {                              \
