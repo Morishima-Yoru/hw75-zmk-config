@@ -1,6 +1,14 @@
 HW-75 Keyboard
 ==========
 
+> **警告（不要烧录）**：本目录是上游 ZMK 版本的 HW-75 Keyboard 配置，**不是**目前
+> HW-75 主键盘使用的固件。HW-75 主键盘为 QMK（STM32F103，`hw75-qmk` repo，
+> VID `0x1337` / PID `0x0113`）；误刷本目录产生的 ZMK `hw75_keyboard` UF2 会导致
+> 主键盘无法正常识别（Windows 显示「USB device not recognized」）。
+>
+> 本目录仅保留作为上游源码参考，且已从默认 CI 矩阵移除，本仓库 release 不再提供
+> 此板的固件。主键盘固件请使用 `hw75-qmk`。
+
 本目录是 HW-75 键盘主体的 ZMK 配置。
 
 ## PCB
@@ -14,18 +22,24 @@ HW-75 Keyboard
 
 ## 烧录
 
+主键盘请使用 `hw75-qmk` 编译并烧录 QMK 固件；本仓库 release 已不再提供 ZMK
+`hw75_keyboard` 固件。以下步骤仅保留作为上游 ZMK 版本的历史参考：
+
 1. 从 [Releases](https://github.com/xingrz/zmk-config_helloword_hw-75/releases/latest) 下载最新的固件。请注意区分 PCB 版本；
 2. 参考[固件更新说明](https://github.com/xingrz/zmk-config_helloword_hw-75/wiki/%E5%9B%BA%E4%BB%B6%E6%9B%B4%E6%96%B0-(%E9%94%AE%E7%9B%98))完成准备工作，并烧入固件。
 
 ## 快速定制
 
-你可以直接 Fork 本仓库到自己账号名下，并启用 GitHub Actions。修改提交相关文件之后，在自己的 Actions 中耐心等待云端编译完成，然后下载固件并烧录。
+默认 GitHub Actions workflow 已不再构建 `hw75_keyboard` 板；若仍要自行编译，请在本机
+参考下方「二次开发」以 `west build` 编译，或在 fork 的 workflow 中手动加回此板。
 
 ### 布局
 
 ![keymap](keymap.png)
 
-本固件默认布局屏蔽了触摸条。如需更改布局，你可以将本仓库 Fork 到自己账号下之后使用 [ZMK Keymap Editor](https://nickcoutsos.github.io/keymap-editor/) 修改，或手动编辑 [`hw75_keyboard.keymap`](/config/hw75_keyboard.keymap) 文件。然后等待云端编译出新的固件。
+本固件默认布局屏蔽了触摸条。如需更改布局，你可以将本仓库 Fork 到自己账号下之后使用
+[ZMK Keymap Editor](https://nickcoutsos.github.io/keymap-editor/) 修改，或手动编辑
+[`hw75_keyboard.keymap`](/config/hw75_keyboard.keymap) 文件，然后在本机编译。
 
 ### 灯效
 
