@@ -5,7 +5,6 @@
 
 #include <app/vu_meter.h>
 
-#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -13,16 +12,11 @@
 #include <zephyr/sys/atomic.h>
 
 #include <app/screen_config.h>
+#include <app/vu_meter_model.h>
 #include <app/vu_style.h>
 #include <zmk/display.h>
 
 #define VU_TICK_MS 50U
-#define VU_BUCKET_MS 50U
-#define VU_BUCKETS_PER_SEC (1000U / VU_BUCKET_MS)
-#define VU_MAX_BUCKETS (APP_SCREEN_WPM_WINDOW_S_MAX * VU_BUCKETS_PER_SEC)
-#define VU_HEAT_PER_KEY 12.0f
-#define VU_HEAT_MAX 100.0f
-#define VU_RESET_GAP_MS 500
 
 static lv_obj_t *gauge_obj;
 static lv_obj_t *wpm_label;
@@ -32,13 +26,7 @@ static uint8_t prev_fb[APP_VU_STYLE_BUFFER_SIZE];
 static bool fb_shown;
 
 static bool active;
-static float heat;
-static float peak;
-static int64_t last_update_ms;
-
-static uint16_t buckets[VU_MAX_BUCKETS];
-static uint32_t last_bucket_tick;
-static bool bucket_started;
+static struct vu_meter_model model;
 
 static atomic_t pending_keys = ATOMIC_INIT(0);
 static atomic_t clear_peak_request = ATOMIC_INIT(0);
@@ -65,12 +53,7 @@ K_WORK_DEFINE(vu_style_refresh_work, vu_style_refresh_work_cb);
 
 static void vu_reset_data(void)
 {
-	heat = 0.0f;
-	peak = 0.0f;
-	memset(buckets, 0, sizeof(buckets));
-	last_bucket_tick = 0;
-	bucket_started = false;
-	last_update_ms = k_uptime_get();
+	vu_meter_model_reset(&model, k_uptime_get());
 	atomic_set(&pending_keys, 0);
 	atomic_set(&clear_peak_request, 0);
 }
@@ -153,6 +136,8 @@ static void vu_gauge_invalidate(bool full)
 
 static void vu_render(bool force)
 {
+	float heat = vu_meter_model_heat(&model);
+	float peak = vu_meter_model_peak(&model);
 	int heat_q = (int)(heat + 0.5f);
 	int peak_q = (int)(peak + 0.5f);
 
@@ -165,18 +150,7 @@ static void vu_render(bool force)
 	}
 
 	uint32_t window_s = screen_config_wpm_window_s();
-	uint32_t slots = window_s * VU_BUCKETS_PER_SEC;
-	uint32_t sum = 0;
-
-	if (slots > VU_MAX_BUCKETS) {
-		slots = VU_MAX_BUCKETS;
-	}
-
-	for (uint32_t i = 0; i < slots; i++) {
-		sum += buckets[(last_bucket_tick + VU_MAX_BUCKETS - i) % VU_MAX_BUCKETS];
-	}
-
-	int wpm = (int)((sum * 12U + window_s / 2U) / window_s);
+	int wpm = vu_meter_model_wpm(&model, window_s);
 
 	if (force || wpm != shown_wpm) {
 		char text[8];
@@ -184,28 +158,6 @@ static void vu_render(bool force)
 		snprintf(text, sizeof(text), "%d", wpm);
 		lv_label_set_text(wpm_label, text);
 		shown_wpm = wpm;
-	}
-}
-
-static void vu_advance_buckets(uint32_t now)
-{
-	uint32_t tick = (uint32_t)(now / VU_BUCKET_MS);
-
-	if (!bucket_started) {
-		memset(buckets, 0, sizeof(buckets));
-		last_bucket_tick = tick;
-		bucket_started = true;
-		return;
-	}
-
-	uint32_t delta = tick - last_bucket_tick;
-	if (delta > VU_MAX_BUCKETS) {
-		delta = VU_MAX_BUCKETS;
-	}
-
-	for (uint32_t i = 0; i < delta; i++) {
-		last_bucket_tick++;
-		buckets[last_bucket_tick % VU_MAX_BUCKETS] = 0;
 	}
 }
 
@@ -218,63 +170,16 @@ static void vu_timer_cb(lv_timer_t *timer_obj)
 	}
 
 	int64_t now = k_uptime_get();
-	int64_t dt = now - last_update_ms;
 
-	if (dt <= 0) {
+	if (now <= vu_meter_model_last_update_ms(&model)) {
 		return;
 	}
 
-	if (dt > VU_RESET_GAP_MS) {
-		heat = 0.0f;
-		peak = 0.0f;
-		memset(buckets, 0, sizeof(buckets));
-		last_bucket_tick = 0;
-		bucket_started = false;
-	} else {
-		uint32_t half_life = screen_config_heat_half_life_ms();
+	atomic_val_t pending = atomic_set(&pending_keys, 0);
+	bool clear_peak = atomic_set(&clear_peak_request, 0) != 0;
+	uint32_t keys = pending > 0 ? (uint32_t)pending : 0U;
 
-		if (half_life < 1) {
-			half_life = 1;
-		}
-
-		heat *= exp2f(-(float)dt / (float)half_life);
-		peak *= exp2f(-(float)dt / (float)(half_life * 2U));
-	}
-
-	last_update_ms = now;
-	vu_advance_buckets((uint32_t)now);
-
-	atomic_val_t keys = atomic_set(&pending_keys, 0);
-
-	if (keys > 0) {
-		heat += VU_HEAT_PER_KEY * (float)keys;
-		if (heat > VU_HEAT_MAX) {
-			heat = VU_HEAT_MAX;
-		}
-		if (heat > peak) {
-			peak = heat;
-		}
-
-		uint32_t slot = last_bucket_tick % VU_MAX_BUCKETS;
-		uint32_t next = buckets[slot] + (uint32_t)keys;
-
-		buckets[slot] = (uint16_t)(next > UINT16_MAX ? UINT16_MAX : next);
-	}
-
-	if (heat < 0.01f) {
-		heat = 0.0f;
-	}
-	if (peak > VU_HEAT_MAX) {
-		peak = VU_HEAT_MAX;
-	}
-
-	if (atomic_set(&clear_peak_request, 0) != 0) {
-		peak = heat;
-	}
-
-	if (peak < heat) {
-		peak = heat;
-	}
+	vu_meter_model_tick(&model, now, screen_config_heat_half_life_ms(), keys, clear_peak);
 
 	bool style_changed = atomic_set(&style_dirty, 0) != 0;
 
