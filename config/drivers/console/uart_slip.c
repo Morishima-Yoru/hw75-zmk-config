@@ -76,7 +76,8 @@ int uart_slip_receive(const struct device *dev, uint8_t *buf, uint32_t limit, ui
 		case SLIP_FRAME_DECODE_COMPLETE:
 			LOG_HEXDUMP_DBG(buf, *len, "RX");
 			return 0;
-		default:
+		case SLIP_FRAME_DECODE_NONE:
+		case SLIP_FRAME_DECODE_IGNORED:
 			break;
 		}
 

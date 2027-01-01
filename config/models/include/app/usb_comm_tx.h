@@ -23,8 +23,8 @@ void usb_comm_tx_init(struct usb_comm_tx *tx, uint8_t report_id, const uint8_t *
  * Write the next HID report into `report` (`report_size` bytes).
  *
  * Layout: report[0] = report ID, report[1] = chunk length, report[2..] =
- * payload chunk. At most `report_size - 2` payload bytes are copied per
- * report; bytes beyond the chunk are left untouched. A zero-length payload
+ * payload chunk. At most `min(report_size - 2, 255)` payload bytes are copied
+ * per report; bytes beyond the chunk are left untouched. A zero-length payload
  * produces a single report with length 0.
  *
  * Returns true when a report was produced, false once all payload bytes have

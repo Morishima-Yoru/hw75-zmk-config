@@ -26,6 +26,9 @@ bool usb_comm_tx_next(struct usb_comm_tx *tx, uint8_t *report, uint32_t report_s
 	uint32_t remaining = tx->len - tx->offset;
 	uint32_t capacity = report_size - 2;
 
+	if (capacity > UINT8_MAX) {
+		capacity = UINT8_MAX;
+	}
 	if (remaining > 0 && capacity == 0) {
 		return false;
 	}

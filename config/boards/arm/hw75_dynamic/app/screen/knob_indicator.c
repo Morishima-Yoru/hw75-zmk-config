@@ -41,6 +41,12 @@ static const struct device *motor = DEVICE_DT_GET(MOTOR_NODE);
 static lv_obj_t *indicator;
 static struct motor_state state;
 
+static const struct knob_indicator_geometry model_geometry = {
+	.margin = MARGIN_V,
+	.indicator_h = INDICATOR_H,
+	.track_h = TRACK_H,
+};
+
 static struct knob_indicator_model model;
 
 static void hide_work_cb(struct k_work *work)
@@ -65,19 +71,14 @@ static void refresh_work_cb(struct k_work *work)
 	bool absolute_zero =
 		mode == KNOB_SPRING || mode == KNOB_DAMPED || mode == KNOB_SWITCH;
 
-	const struct knob_indicator_geometry geometry = {
-		.margin = MARGIN_V,
-		.indicator_h = INDICATOR_H,
-		.track_h = TRACK_H,
-	};
 	struct knob_indicator_frame frame;
 
 	if (!knob_indicator_model_step(&model, state.current_angle, state.target_voltage,
-				       absolute_zero, &geometry, &frame)) {
+				       absolute_zero, &model_geometry, &frame)) {
 		return;
 	}
 
-	if (frame.visibility_changed && frame.visible) {
+	if (frame.visibility_changed) {
 		lv_obj_clear_flag(indicator, LV_OBJ_FLAG_HIDDEN);
 	}
 

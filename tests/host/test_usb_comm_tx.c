@@ -238,6 +238,27 @@ static void test_smaller_report_size(void)
 	CHECK(!usb_comm_tx_next(&tx, report, sizeof(report)));
 }
 
+static void test_large_report_size_caps_chunk(void)
+{
+	uint8_t payload[300];
+	uint8_t report[300];
+	struct usb_comm_tx tx;
+
+	fill_payload(payload, sizeof(payload), 0x5A);
+	memset(report, SENTINEL, sizeof(report));
+
+	usb_comm_tx_init(&tx, TEST_REPORT_ID, payload, sizeof(payload));
+
+	CHECK(usb_comm_tx_next(&tx, report, sizeof(report)));
+	CHECK_EQ(report[1], 255);
+	CHECK_EQ(memcmp(report + 2, payload, 255), 0);
+
+	CHECK(usb_comm_tx_next(&tx, report, sizeof(report)));
+	CHECK_EQ(report[1], 45);
+	CHECK_EQ(memcmp(report + 2, payload + 255, 45), 0);
+	CHECK(!usb_comm_tx_next(&tx, report, sizeof(report)));
+}
+
 int main(void)
 {
 	test_empty_payload_single_report();
@@ -247,6 +268,7 @@ int main(void)
 	test_trailing_bytes_preserved_across_reports();
 	test_report_id_and_reinit();
 	test_smaller_report_size();
+	test_large_report_size_caps_chunk();
 
 	TEST_RETURN();
 }

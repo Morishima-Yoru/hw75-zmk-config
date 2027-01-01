@@ -5,6 +5,10 @@
 
 #include <app/knob_indicator_model.h>
 
+#define KNOB_INDICATOR_MODEL_MINIMUM_MOVEMENT 0.2f
+#define KNOB_INDICATOR_MODEL_TAIL_SCALE 10
+#define KNOB_INDICATOR_MODEL_TAIL_THRESHOLD 4.0f
+
 static float abs_float(float value)
 {
 	return value > 0.0f ? value : -value;
@@ -76,21 +80,17 @@ bool knob_indicator_model_step(struct knob_indicator_model *m, float current_ang
 
 	int fin_item_y = (int)(geometry->margin + item_y - geometry->indicator_h / 2.0f);
 	int fin_item_h = (int)item_h;
+	bool frame_changed = fin_item_y != m->last_item_y || fin_item_h != m->last_item_h;
 
-	if (fin_item_y == m->last_item_y && fin_item_h == m->last_item_h) {
-		frame.y = fin_item_y;
-		frame.height = fin_item_h;
-		*out = frame;
-		return frame.visibility_changed;
+	if (frame_changed) {
+		m->last_item_y = fin_item_y;
+		m->last_item_h = fin_item_h;
+		frame.frame_changed = true;
 	}
-
-	m->last_item_y = fin_item_y;
-	m->last_item_h = fin_item_h;
 
 	frame.y = fin_item_y;
 	frame.height = fin_item_h;
-	frame.frame_changed = true;
 	*out = frame;
 
-	return true;
+	return frame.visibility_changed || frame_changed;
 }
