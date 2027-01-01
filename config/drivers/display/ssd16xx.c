@@ -21,6 +21,8 @@ LOG_MODULE_REGISTER(ssd16xx);
 #include <zephyr/display/ssd16xx.h>
 #include "ssd16xx_regs.h"
 
+#include <app/ssd16xx_window.h>
+
 /**
  * SSD16xx compatible EPD controller driver.
  */
@@ -31,6 +33,15 @@ LOG_MODULE_REGISTER(ssd16xx);
 #define SSD16XX_PIXELS_PER_BYTE		8
 #define SSD16XX_DEFAULT_TR_VALUE	25U
 #define SSD16XX_TR_SCALE_FACTOR		256U
+
+BUILD_ASSERT(EPD_PANEL_NUMOF_ROWS_PER_PAGE == SSD16XX_WINDOW_ROWS_PER_PAGE,
+	     "SSD16xx rows per page mismatch");
+BUILD_ASSERT(SSD16XX_PIXELS_PER_BYTE == SSD16XX_WINDOW_PIXELS_PER_BYTE,
+	     "SSD16xx pixels per byte mismatch");
+BUILD_ASSERT(SSD16XX_DATA_ENTRY_XIYDY == SSD16XX_WINDOW_SCAN_XIYDY,
+	     "SSD16xx scan mode XIYDY mismatch");
+BUILD_ASSERT(SSD16XX_DATA_ENTRY_XDYIY == SSD16XX_WINDOW_SCAN_XDYIY,
+	     "SSD16xx scan mode XDYIY mismatch");
 
 
 enum ssd16xx_profile_type {
@@ -224,40 +235,32 @@ static inline size_t push_x_param(const struct device *dev,
 				  uint8_t *data, uint16_t x)
 {
 	const struct ssd16xx_config *config = dev->config;
+	size_t len;
 
-	if (config->quirks->pp_width_bits == 8) {
-		data[0] = (uint8_t)x;
-		return 1;
+	len = ssd16xx_window_encode_param(x, config->quirks->pp_width_bits,
+					  data);
+	if (len == 0) {
+		LOG_ERR("Unsupported pp_width_bits %u",
+			config->quirks->pp_width_bits);
 	}
 
-	if (config->quirks->pp_width_bits == 16) {
-		sys_put_le16(sys_cpu_to_le16(x), data);
-		return 2;
-	}
-
-	LOG_ERR("Unsupported pp_width_bits %u",
-		config->quirks->pp_width_bits);
-	return 0;
+	return len;
 }
 
 static inline size_t push_y_param(const struct device *dev,
 				  uint8_t *data, uint16_t y)
 {
 	const struct ssd16xx_config *config = dev->config;
+	size_t len;
 
-	if (config->quirks->pp_height_bits == 8) {
-		data[0] = (uint8_t)y;
-		return 1;
+	len = ssd16xx_window_encode_param(y, config->quirks->pp_height_bits,
+					  data);
+	if (len == 0) {
+		LOG_ERR("Unsupported pp_height_bitsa %u",
+			config->quirks->pp_height_bits);
 	}
 
-	if (config->quirks->pp_height_bits == 16) {
-		sys_put_le16(sys_cpu_to_le16(y), data);
-		return 2;
-	}
-
-	LOG_ERR("Unsupported pp_height_bitsa %u",
-		config->quirks->pp_height_bits);
-	return 0;
+	return len;
 }
 
 
@@ -370,62 +373,38 @@ static int ssd16xx_set_window(const struct device *dev,
 {
 	const struct ssd16xx_config *config = dev->config;
 	const struct ssd16xx_data *data = dev->data;
+	struct ssd16xx_window window;
+	enum ssd16xx_window_result result;
 	int err;
-	uint16_t x_start;
-	uint16_t x_end;
-	uint16_t y_start;
-	uint16_t y_end;
-	uint16_t panel_h = config->height -
-			   config->height % EPD_PANEL_NUMOF_ROWS_PER_PAGE;
 
-	if (desc->pitch < desc->width) {
+	result = ssd16xx_window_compute(x, y, desc->width, desc->height,
+					desc->pitch, config->width,
+					config->height, data->scan_mode, &window);
+	switch (result) {
+	case SSD16XX_WINDOW_OK:
+		break;
+	case SSD16XX_WINDOW_PITCH_TOO_SMALL:
 		LOG_ERR("Pitch is smaller than width");
 		return -EINVAL;
-	}
-
-	if (desc->pitch > desc->width) {
+	case SSD16XX_WINDOW_PITCH_UNSUPPORTED:
 		LOG_ERR("Unsupported mode");
 		return -ENOTSUP;
-	}
-
-	if ((y + desc->height) > panel_h) {
+	case SSD16XX_WINDOW_HEIGHT_OUT_OF_BOUNDS:
 		LOG_ERR("Buffer out of bounds (height)");
 		return -EINVAL;
-	}
-
-	if ((x + desc->width) > config->width) {
+	case SSD16XX_WINDOW_WIDTH_OUT_OF_BOUNDS:
 		LOG_ERR("Buffer out of bounds (width)");
 		return -EINVAL;
-	}
-
-	if ((desc->height % EPD_PANEL_NUMOF_ROWS_PER_PAGE) != 0U) {
+	case SSD16XX_WINDOW_HEIGHT_NOT_ALIGNED:
 		LOG_ERR("Buffer height not multiple of %d",
 				EPD_PANEL_NUMOF_ROWS_PER_PAGE);
 		return -EINVAL;
-	}
-
-	if ((y % EPD_PANEL_NUMOF_ROWS_PER_PAGE) != 0U) {
+	case SSD16XX_WINDOW_Y_NOT_ALIGNED:
 		LOG_ERR("Y coordinate not multiple of %d",
 				EPD_PANEL_NUMOF_ROWS_PER_PAGE);
 		return -EINVAL;
-	}
-
-	switch (data->scan_mode) {
-	case SSD16XX_DATA_ENTRY_XIYDY:
-		x_start = y / SSD16XX_PIXELS_PER_BYTE;
-		x_end = (y + desc->height - 1) / SSD16XX_PIXELS_PER_BYTE;
-		y_start = (x + desc->width - 1);
-		y_end = x;
-		break;
-
-	case SSD16XX_DATA_ENTRY_XDYIY:
-		x_start = (panel_h - 1 - y) / SSD16XX_PIXELS_PER_BYTE;
-		x_end = (panel_h - 1 - (y + desc->height - 1)) /
-			SSD16XX_PIXELS_PER_BYTE;
-		y_start = x;
-		y_end = (x + desc->width - 1);
-		break;
-	default:
+	case SSD16XX_WINDOW_UNSUPPORTED_SCAN_MODE:
+	case SSD16XX_WINDOW_INVALID_ARGUMENT:
 		return -EINVAL;
 	}
 
@@ -435,12 +414,13 @@ static int ssd16xx_set_window(const struct device *dev,
 		return err;
 	}
 
-	err = ssd16xx_set_ram_param(dev, x_start, x_end, y_start, y_end);
+	err = ssd16xx_set_ram_param(dev, window.x_start, window.x_end,
+				    window.y_start, window.y_end);
 	if (err < 0) {
 		return err;
 	}
 
-	err = ssd16xx_set_ram_ptr(dev, x_start, y_start);
+	err = ssd16xx_set_ram_ptr(dev, window.x_start, window.y_start);
 	if (err < 0) {
 		return err;
 	}
