@@ -1,5 +1,6 @@
 .vscode
 .west
+/tests/host/build
 /build
 /modules
 /zephyr
