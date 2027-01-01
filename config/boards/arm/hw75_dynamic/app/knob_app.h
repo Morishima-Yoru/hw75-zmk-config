@@ -8,28 +8,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <knob/drivers/knob.h>
-
+#include <app/knob_settings.h>
 #include <app/knob_text.h>
-
-#define KNOB_PREF_NAME_LEN 16
-#define KNOB_PREF_LABEL_LEN KNOB_TEXT_LABEL_LEN
 
 enum knob_function_kind {
 	KNOB_FUNCTION_LAYER = 0,
 	KNOB_FUNCTION_KEYBIND = 1,
-};
-
-struct knob_pref {
-	bool active;
-	char name[KNOB_PREF_NAME_LEN];
-	enum knob_mode mode;
-	int ppr;
-	float torque_limit;
-	uint32_t key_up;
-	uint32_t key_down;
-	char label[KNOB_PREF_LABEL_LEN];
-	uint32_t icon;
 };
 
 bool knob_app_get_demo(void);

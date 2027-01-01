@@ -86,35 +86,17 @@ struct knob_layout {
 	uint8_t disabled[KEYMAP_LAYERS_NUM];
 };
 
-struct knob_layout_v1 {
-	uint8_t version;
-	uint8_t order[KNOB_LEGACY_LAYERS];
-	uint8_t disabled[KNOB_LEGACY_LAYERS];
-};
+#define KNOB_SETTINGS_READ_MAX (sizeof(struct knob_pref) * KEYMAP_LAYERS_NUM)
 
-struct knob_pref_v2 {
-	bool active;
-	char name[KNOB_PREF_NAME_LEN];
-	enum knob_mode mode;
-	int ppr;
-	float torque_limit;
-	uint32_t key_up;
-	uint32_t key_down;
-};
-
-struct knob_pref_v1 {
-	bool active;
-	char name[KNOB_PREF_NAME_LEN];
-	enum knob_mode mode;
-	int ppr;
-	float torque_limit;
-};
-
-BUILD_ASSERT(sizeof(struct knob_pref_v2) == 36, "legacy knob pref layout changed");
-BUILD_ASSERT(sizeof(struct knob_pref_v2) * KEYMAP_LAYERS_NUM == 216,
-	     "legacy knob prefs size changed");
-BUILD_ASSERT(sizeof(struct knob_pref_v1) * KNOB_LEGACY_LAYERS == 140,
-	     "legacy knob prefs v1 size changed");
+BUILD_ASSERT((uint32_t)KNOB_SWITCH == KNOB_SETTINGS_MODE_MAX, "knob mode range changed");
+BUILD_ASSERT(sizeof(struct knob_pref) == KNOB_SETTINGS_PREF_SIZE,
+	     "knob pref layout changed");
+BUILD_ASSERT(KNOB_SETTINGS_READ_MAX >= sizeof(struct knob_settings_pref_v2) * KEYMAP_LAYERS_NUM,
+	     "knob settings buffer too small for v2 prefs");
+BUILD_ASSERT(KNOB_SETTINGS_READ_MAX >= sizeof(struct knob_settings_pref_v1) * KNOB_LEGACY_LAYERS,
+	     "knob settings buffer too small for v1 prefs");
+BUILD_ASSERT(KNOB_SETTINGS_READ_MAX >= 1U + 2U * KEYMAP_LAYERS_NUM,
+	     "knob settings buffer too small for layout");
 
 static struct knob_layout current_layout = {
 	.version = KNOB_LAYOUT_VERSION,
@@ -128,6 +110,15 @@ static const struct device *motor = DEVICE_DT_GET(MOTOR_NODE);
 static bool motor_demo = false;
 
 static struct knob_pref knob_prefs[KEYMAP_LAYERS_NUM];
+
+static bool knob_app_mouse_enabled(void)
+{
+#if defined(CONFIG_HW75_HID_MOUSE)
+	return true;
+#else
+	return false;
+#endif
+}
 
 static struct k_work_delayable knob_enable_report_work;
 
@@ -216,234 +207,85 @@ void knob_app_set_demo(bool demo)
 	}));
 }
 
-static bool knob_layout_valid(const struct knob_layout *layout)
-{
-	return layout->version == KNOB_LAYOUT_VERSION &&
-	       knob_layout_entries_valid(layout->order, layout->disabled, KEYMAP_LAYERS_NUM);
-}
-
-static bool knob_layout_v2_valid(const struct knob_layout *layout)
-{
-	return layout->version == KNOB_LAYOUT_VERSION_V2 &&
-	       knob_layout_entries_valid(layout->order, layout->disabled, KEYMAP_LAYERS_NUM);
-}
-
-static bool knob_layout_v1_valid(const struct knob_layout_v1 *layout)
-{
-	return layout->version == KNOB_LAYOUT_VERSION_LEGACY &&
-	       knob_layout_entries_valid(layout->order, layout->disabled, KNOB_LEGACY_LAYERS);
-}
-
-static void knob_app_migrate_layout(const uint8_t *order, const uint8_t *disabled,
-				    uint8_t old_layers)
-{
-	struct knob_layout migrated = {
-		.version = KNOB_LAYOUT_VERSION,
-	};
-	uint8_t keep = knob_layout_migrate(migrated.order, migrated.disabled, order, disabled,
-					   old_layers, KEYMAP_LAYERS_NUM);
-
-	current_layout = migrated;
-	LOG_DBG("Migrated knob layout, enabled layer %u", keep);
-}
-
 #ifdef CONFIG_SETTINGS
-static int knob_app_find_layer_by_name(const char *name)
-{
-	for (uint8_t i = 0; i < KEYMAP_LAYERS_NUM; i++) {
-		/* Names may fill the whole fixed buffer without a trailing NUL. */
-		if (strncmp(name, layer_prefs[i].name, KNOB_PREF_NAME_LEN) == 0) {
-			return i;
-		}
-	}
-	return -1;
-}
-
-static void knob_app_store_loaded_pref(uint8_t target, bool active, enum knob_mode mode, int ppr,
-				       float torque_limit, uint32_t key_up, uint32_t key_down,
-				       const char *label, uint32_t icon)
-{
-	struct knob_pref next = layer_prefs[target];
-
-	next.active = active;
-	if (mode >= KNOB_DISABLE && mode <= KNOB_SWITCH) {
-		next.mode = mode;
-	}
-	if (ppr > 0) {
-		next.ppr = ppr;
-	}
-	next.torque_limit = torque_limit;
-	if (knob_app_keycode_valid(key_up)) {
-		next.key_up = key_up;
-	}
-	if (knob_app_keycode_valid(key_down)) {
-		next.key_down = key_down;
-	}
-	if (label != NULL && knob_app_label_valid(label)) {
-		knob_text_copy_label(next.label, label);
-	}
-	if (knob_app_icon_valid(icon)) {
-		next.icon = icon;
-	}
-
-	knob_prefs[target] = next;
-}
-
-static void knob_app_load_prefs(const struct knob_pref *loader, size_t count)
-{
-	for (size_t i = 0; i < count && i < KEYMAP_LAYERS_NUM; i++) {
-		if (!loader[i].active) {
-			continue;
-		}
-
-		/* New-format prefs are stored in DT child order; names can truncate. */
-		knob_app_store_loaded_pref((uint8_t)i, loader[i].active, loader[i].mode,
-					   loader[i].ppr, loader[i].torque_limit,
-					   loader[i].key_up, loader[i].key_down, loader[i].label,
-					   loader[i].icon);
-
-		LOG_DBG("Loaded knob pref %d for layer %d \"%s\": mode=%d, ppr=%d, torque_limit=%.03f",
-			i, (int)i, knob_prefs[i].label, knob_prefs[i].mode, knob_prefs[i].ppr,
-			knob_prefs[i].torque_limit);
-	}
-}
-
-static void knob_app_load_prefs_v2(const struct knob_pref_v2 *loader, size_t count)
-{
-	for (size_t i = 0; i < count && i < KEYMAP_LAYERS_NUM; i++) {
-		if (!loader[i].active) {
-			continue;
-		}
-
-		int target = knob_app_find_layer_by_name(loader[i].name);
-		if (target < 0) {
-			target = (int)i;
-		}
-
-		knob_app_store_loaded_pref((uint8_t)target, loader[i].active, loader[i].mode,
-					   loader[i].ppr, loader[i].torque_limit,
-					   loader[i].key_up, loader[i].key_down, NULL, 0);
-		LOG_DBG("Migrated knob pref %d for layer %d \"%s\"", i, target,
-			knob_prefs[target].name);
-	}
-}
-
-static void knob_app_load_prefs_v1(const struct knob_pref_v1 *loader, size_t count)
-{
-	for (size_t i = 0; i < count && i < KEYMAP_LAYERS_NUM; i++) {
-		if (!loader[i].active) {
-			continue;
-		}
-
-		int target = knob_app_find_layer_by_name(loader[i].name);
-		if (target < 0) {
-			target = (int)i;
-		}
-
-		knob_app_store_loaded_pref((uint8_t)target, loader[i].active, loader[i].mode,
-					   loader[i].ppr, loader[i].torque_limit, 0, 0, NULL, 0);
-		LOG_DBG("Migrated knob pref %d for layer %d \"%s\"", i, target,
-			knob_prefs[target].name);
-	}
-}
-
 static int knob_app_settings_load_cb(const char *name, size_t len, settings_read_cb read_cb,
 				     void *cb_arg, void *param)
 {
 	const char *next;
-	union {
-		struct knob_pref prefs[KEYMAP_LAYERS_NUM];
-		struct knob_pref_v2 v2[KEYMAP_LAYERS_NUM];
-		struct knob_pref_v1 v1[KNOB_LEGACY_LAYERS];
-	} loader;
-	struct knob_layout layout_loader;
-	struct knob_layout_v1 layout_loader_v1;
+	uint8_t raw[KNOB_SETTINGS_READ_MAX];
 	int ret;
 
 	if (settings_name_steq(name, "layout", &next) && !next) {
-		if (len == sizeof(layout_loader_v1)) {
-			ret = read_cb(cb_arg, &layout_loader_v1, sizeof(layout_loader_v1));
-			if (ret < 0 || (size_t)ret != sizeof(layout_loader_v1)) {
-				LOG_ERR("Failed to read knob layout: %d", ret);
-				return 0;
-			}
-			if (!knob_layout_v1_valid(&layout_loader_v1)) {
-				LOG_ERR("Invalid legacy knob layout");
-				return 0;
-			}
-
-			knob_app_migrate_layout(layout_loader_v1.order,
-						layout_loader_v1.disabled, KNOB_LEGACY_LAYERS);
-			LOG_DBG("Migrated legacy knob layout");
-			return 0;
-		}
-
-		if (len != sizeof(layout_loader)) {
+		if (len > sizeof(raw)) {
 			LOG_ERR("Invalid knob layout size: %d", len);
 			return 0;
 		}
 
-		ret = read_cb(cb_arg, &layout_loader, sizeof(layout_loader));
-		if (ret < 0 || (size_t)ret != sizeof(layout_loader)) {
+		ret = read_cb(cb_arg, raw, len);
+		if (ret < 0 || (size_t)ret != len) {
 			LOG_ERR("Failed to read knob layout: %d", ret);
 			return 0;
 		}
 
-		if (knob_layout_valid(&layout_loader)) {
-			current_layout = layout_loader;
+		uint8_t order[KEYMAP_LAYERS_NUM];
+		uint8_t disabled[KEYMAP_LAYERS_NUM];
+		uint8_t keep = 0;
+		enum knob_settings_layout_result res =
+			knob_settings_layout_decode(raw, len, order, disabled,
+						    KEYMAP_LAYERS_NUM, KNOB_LEGACY_LAYERS,
+						    &keep);
+
+		if (res == KNOB_SETTINGS_LAYOUT_INVALID_SIZE) {
+			LOG_ERR("Invalid knob layout size: %d", len);
+			return 0;
+		}
+		if (res == KNOB_SETTINGS_LAYOUT_INVALID_DATA) {
+			LOG_ERR("Invalid knob layout");
+			return 0;
+		}
+
+		memcpy(current_layout.order, order, KEYMAP_LAYERS_NUM);
+		memcpy(current_layout.disabled, disabled, KEYMAP_LAYERS_NUM);
+		current_layout.version = KNOB_LAYOUT_VERSION;
+
+		if (res == KNOB_SETTINGS_LAYOUT_CURRENT) {
 			LOG_DBG("Loaded knob layout");
-			return 0;
+		} else {
+			LOG_DBG("Migrated knob layout, enabled layer %u", keep);
+			if (res == KNOB_SETTINGS_LAYOUT_MIGRATED_V1) {
+				LOG_DBG("Migrated legacy knob layout");
+			} else {
+				LOG_DBG("Migrated v2 knob layout");
+			}
 		}
-
-		if (knob_layout_v2_valid(&layout_loader)) {
-			knob_app_migrate_layout(layout_loader.order, layout_loader.disabled,
-						KEYMAP_LAYERS_NUM);
-			LOG_DBG("Migrated v2 knob layout");
-			return 0;
-		}
-
-		LOG_ERR("Invalid knob layout");
 		return 0;
 	}
 
 	if (settings_name_steq(name, "prefs", &next) && !next) {
-		if (len == sizeof(loader.v1)) {
-			ret = read_cb(cb_arg, &loader.v1, sizeof(loader.v1));
-			if (ret < 0 || (size_t)ret != sizeof(loader.v1)) {
-				LOG_ERR("Failed to read knob prefs: %d", ret);
-				return 0;
-			}
-
-			knob_app_load_prefs_v1(loader.v1, ARRAY_SIZE(loader.v1));
-			LOG_DBG("Migrated knob prefs v1");
-			return 0;
-		}
-
-		if (len == sizeof(loader.v2)) {
-			ret = read_cb(cb_arg, &loader.v2, sizeof(loader.v2));
-			if (ret < 0 || (size_t)ret != sizeof(loader.v2)) {
-				LOG_ERR("Failed to read knob prefs: %d", ret);
-				return 0;
-			}
-
-			knob_app_load_prefs_v2(loader.v2, ARRAY_SIZE(loader.v2));
-			LOG_DBG("Migrated knob prefs v2");
-			return 0;
-		}
-
-		if (len != sizeof(loader.prefs)) {
+		if (len > sizeof(raw)) {
 			LOG_ERR("Invalid knob prefs size: %d", len);
 			return 0;
 		}
 
-		ret = read_cb(cb_arg, &loader.prefs, sizeof(loader.prefs));
-		if (ret < 0 || (size_t)ret != sizeof(loader.prefs)) {
+		ret = read_cb(cb_arg, raw, len);
+		if (ret < 0 || (size_t)ret != len) {
 			LOG_ERR("Failed to read knob prefs: %d", ret);
 			return 0;
 		}
 
-		knob_app_load_prefs(loader.prefs, ARRAY_SIZE(loader.prefs));
-		LOG_DBG("Loaded knob prefs");
+		enum knob_settings_prefs_result res = knob_settings_prefs_decode(
+			raw, len, knob_prefs, KEYMAP_LAYERS_NUM, KNOB_LEGACY_LAYERS,
+			knob_app_mouse_enabled());
+
+		if (res == KNOB_SETTINGS_PREFS_MIGRATED_V1) {
+			LOG_DBG("Migrated knob prefs v1");
+		} else if (res == KNOB_SETTINGS_PREFS_MIGRATED_V2) {
+			LOG_DBG("Migrated knob prefs v2");
+		} else if (res == KNOB_SETTINGS_PREFS_CURRENT) {
+			LOG_DBG("Loaded knob prefs");
+		} else {
+			LOG_ERR("Invalid knob prefs size: %d", len);
+		}
 
 		return 0;
 	}
@@ -526,15 +368,7 @@ uint32_t knob_app_qmk_keycode_to_zmk(uint32_t code)
 
 bool knob_app_keycode_valid(uint32_t code)
 {
-	if (code == 0) {
-		return true;
-	}
-#if defined(CONFIG_HW75_HID_MOUSE)
-	if (qmk_keycode_is_mouse(code)) {
-		return true;
-	}
-#endif
-	return qmk_keycode_to_zmk(code) != 0;
+	return knob_settings_keycode_valid(code, knob_app_mouse_enabled());
 }
 
 uint32_t knob_app_get_keybind_raw_key(bool clockwise)
@@ -638,8 +472,10 @@ static void knob_app_apply_pref(uint8_t layer_id)
 	}
 
 	struct knob_pref *pref = &knob_prefs[layer_id];
-	if (knob_get_mode(knob) != pref->mode) {
-		knob_set_mode(knob, pref->mode);
+	enum knob_mode mode = (enum knob_mode)pref->mode;
+
+	if (knob_get_mode(knob) != mode) {
+		knob_set_mode(knob, mode);
 	}
 	knob_set_encoder_ppr(knob, pref->ppr);
 	motor_set_torque_limit(motor, pref->torque_limit);

@@ -197,6 +197,15 @@ static bool handle_knob_set_layout(const usb_comm_MessageH2D *h2d, usb_comm_Mess
 USB_COMM_HANDLER_DEFINE(usb_comm_Action_KNOB_SET_LAYOUT, usb_comm_MessageD2H_knob_layout_result_tag,
 			handle_knob_set_layout);
 
+static bool knob_mouse_allowed(void)
+{
+#if defined(CONFIG_HW75_HID_MOUSE)
+	return true;
+#else
+	return false;
+#endif
+}
+
 static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *d2h,
 				    const void *bytes, uint32_t bytes_len)
 {
@@ -214,54 +223,28 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 			return false;
 		}
 
-		struct knob_pref next;
-		memcpy(&next, pref, sizeof(next));
-		next.active = req->active;
+		struct knob_pref next = *pref;
+		struct knob_pref_update update = {
+			.has_mode = req->has_mode,
+			.mode = (uint32_t)req->mode,
+			.has_ppr = req->has_ppr,
+			.ppr = req->ppr,
+			.has_torque_limit = req->has_torque_limit,
+			.torque_limit = req->torque_limit,
+			.has_label = req->has_layer_name,
+			.label = req->layer_name,
+			.has_icon = req->has_icon,
+			.icon = req->icon,
+			.has_key_up = req->has_key_up,
+			.key_up = req->key_up,
+			.has_key_down = req->has_key_down,
+			.key_down = req->key_down,
+		};
 
-		if (req->has_mode) {
-			if (req->mode > usb_comm_KnobConfig_Mode_SWITCH) {
-				return false;
-			}
-			if (!pref->active || req->mode != (uint32_t)pref->mode) {
-				if (req->mode > 0) {
-					next.torque_limit = default_torque_limits[req->mode];
-				}
-			}
-			next.mode = (enum knob_mode)req->mode;
-		}
-		if (req->has_ppr) {
-			if (req->ppr == 0 || req->ppr > INT32_MAX) {
-				return false;
-			}
-			next.ppr = (int)req->ppr;
-		}
-		if (req->has_torque_limit) {
-			next.torque_limit = req->torque_limit;
-		}
-		if (req->has_layer_name) {
-			if (!knob_app_label_valid(req->layer_name)) {
-				return false;
-			}
-			memset(next.label, 0, sizeof(next.label));
-			strncpy(next.label, req->layer_name, sizeof(next.label) - 1);
-		}
-		if (req->has_icon) {
-			if (!knob_app_icon_valid(req->icon)) {
-				return false;
-			}
-			next.icon = req->icon;
-		}
-		if (req->has_key_up) {
-			if (!knob_app_keycode_valid(req->key_up)) {
-				return false;
-			}
-			next.key_up = req->key_up;
-		}
-		if (req->has_key_down) {
-			if (!knob_app_keycode_valid(req->key_down)) {
-				return false;
-			}
-			next.key_down = req->key_down;
+		if (!knob_settings_pref_update(&next, &update, default_torque_limits,
+					       (uint8_t)ARRAY_SIZE(default_torque_limits),
+					       knob_mouse_allowed())) {
+			return false;
 		}
 
 		knob_app_set_pref(req->layer_id, &next);
