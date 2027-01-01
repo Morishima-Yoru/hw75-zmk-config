@@ -11,6 +11,7 @@ CPPFLAGS += -I../../config/boards/arm/hw75_dynamic/app/include
 CPPFLAGS += $(if $(wildcard $(ZMK_INCLUDE)),-isystem $(ZMK_INCLUDE))
 LDLIBS ?= -lm
 MODEL_DIR := ../../config/models
+HEAT_MODEL := $(MODEL_DIR)/typing_heat.c
 
 TESTS := $(wildcard test_*.c)
 BINS := $(patsubst test_%.c,build/test_%,$(TESTS))
@@ -23,10 +24,12 @@ test: $(BINS)
 	@set -e; for t in $(BINS); do echo "=== $$t"; ./$$t; done
 
 build/test_screen_config_model: $(MODEL_DIR)/screen_pages.c
+build/test_vu_meter_model build/test_pet_model: $(HEAT_MODEL)
 
 $(BINS): build/test_%: test_%.c test.h $(MODEL_DIR)/%.c | build
 	$(CC) $(CFLAGS) $(CPPFLAGS) -o $@ test_$*.c $(MODEL_DIR)/$*.c \
-		$(if $(filter screen_config_model,$*),$(MODEL_DIR)/screen_pages.c) $(LDLIBS)
+		$(if $(filter screen_config_model,$*),$(MODEL_DIR)/screen_pages.c) \
+		$(if $(filter vu_meter_model pet_model,$*),$(HEAT_MODEL)) $(LDLIBS)
 
 build:
 	mkdir -p build

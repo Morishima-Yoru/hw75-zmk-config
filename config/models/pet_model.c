@@ -5,20 +5,14 @@
 
 #include <app/pet_model.h>
 
-#include <math.h>
-
-#define PET_HEAT_PER_KEY 12.0f
-#define PET_HEAT_MAX 100.0f
 #define PET_EXCITED_HEAT 40.0f
 #define PET_SLEEP_AFTER_MS 10000
 #define PET_HEART_MS 1000
 #define PET_BLINK_MS 250
-#define PET_RESET_GAP_MS 500
 
 void pet_model_reset(struct pet_model *m, int64_t now_ms)
 {
-	m->heat = 0.0f;
-	m->last_update_ms = now_ms;
+	typing_heat_reset(&m->heat, now_ms);
 	m->last_activity_ms = now_ms;
 	m->heart_until_ms = 0;
 	m->blink_until_ms = 0;
@@ -28,31 +22,13 @@ void pet_model_reset(struct pet_model *m, int64_t now_ms)
 int pet_model_tick(struct pet_model *m, int64_t now_ms, uint16_t half_life_ms, uint32_t keys,
 		   bool pet_request)
 {
-	int64_t dt = now_ms - m->last_update_ms;
+	enum typing_heat_result result = typing_heat_update(&m->heat, now_ms, half_life_ms, keys);
 
-	if (dt <= 0) {
+	if (result == TYPING_HEAT_NO_CHANGE) {
 		return -1;
 	}
 
-	if (dt > PET_RESET_GAP_MS) {
-		m->heat = 0.0f;
-	} else {
-		uint32_t half_life = half_life_ms;
-
-		if (half_life < 1) {
-			half_life = 1;
-		}
-
-		m->heat *= exp2f(-(float)dt / (float)half_life);
-	}
-
-	m->last_update_ms = now_ms;
-
 	if (keys > 0) {
-		m->heat += PET_HEAT_PER_KEY * (float)keys;
-		if (m->heat > PET_HEAT_MAX) {
-			m->heat = PET_HEAT_MAX;
-		}
 		m->last_activity_ms = now_ms;
 	}
 
@@ -61,11 +37,12 @@ int pet_model_tick(struct pet_model *m, int64_t now_ms, uint16_t half_life_ms, u
 		m->last_activity_ms = now_ms;
 	}
 
+	float heat = typing_heat_value(&m->heat);
 	int frame;
 
 	if (now_ms < m->heart_until_ms) {
 		frame = ((now_ms / 200) % 2) ? PET_FRAME_LOVE_1 : PET_FRAME_LOVE_0;
-	} else if (m->heat >= PET_EXCITED_HEAT) {
+	} else if (heat >= PET_EXCITED_HEAT) {
 		frame = ((now_ms / 180) % 2) ? PET_FRAME_EXCITED_1 : PET_FRAME_EXCITED_0;
 	} else if (now_ms - m->last_activity_ms >= PET_SLEEP_AFTER_MS) {
 		frame = ((now_ms / 600) % 2) ? PET_FRAME_SLEEP_1 : PET_FRAME_SLEEP_0;
@@ -87,10 +64,10 @@ int pet_model_tick(struct pet_model *m, int64_t now_ms, uint16_t half_life_ms, u
 
 int64_t pet_model_last_update_ms(const struct pet_model *m)
 {
-	return m->last_update_ms;
+	return typing_heat_last_update_ms(&m->heat);
 }
 
 float pet_model_heat(const struct pet_model *m)
 {
-	return m->heat;
+	return typing_heat_value(&m->heat);
 }
