@@ -5,8 +5,7 @@
 
 #include "knob_indicator.h"
 
-#include <math.h>
-#include <arm_math.h>
+#include <app/knob_indicator_model.h>
 
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
@@ -33,13 +32,8 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #define INDICATOR_BD (1)
 #define INDICATOR_W (2 + INDICATOR_BD)
 #define INDICATOR_H (2 + INDICATOR_BD * 2)
-#define INDICATOR_T (10)
 
 #define TRACK_H (SCREEN_H - MARGIN_V * 2)
-
-#define PI_2 (PI / 2.0f)
-
-#define MINIMUM_MOVEMENT (0.2f)
 
 static const struct device *knob = DEVICE_DT_GET(KNOB_NODE);
 static const struct device *motor = DEVICE_DT_GET(MOTOR_NODE);
@@ -47,22 +41,16 @@ static const struct device *motor = DEVICE_DT_GET(MOTOR_NODE);
 static lv_obj_t *indicator;
 static struct motor_state state;
 
-static bool visible = false;
-
-static float position_zero = 0.0f;
-
-static lv_coord_t last_item_h = 0;
-static lv_coord_t last_item_y = 0;
+static struct knob_indicator_model model;
 
 static void hide_work_cb(struct k_work *work)
 {
 	ARG_UNUSED(work);
 
 	lv_obj_add_flag(indicator, LV_OBJ_FLAG_HIDDEN);
-	visible = false;
 
 	motor_inspect(motor, &state);
-	position_zero = state.current_angle;
+	knob_indicator_model_hide(&model, state.current_angle);
 }
 
 K_WORK_DELAYABLE_DEFINE(hide_work, hide_work_cb);
@@ -72,65 +60,36 @@ static void refresh_work_cb(struct k_work *work)
 	ARG_UNUSED(work);
 
 	motor_inspect(motor, &state);
-	float dp = state.current_angle - position_zero;
-
-	if (!visible) {
-		if (LV_ABS(dp) >= MINIMUM_MOVEMENT) {
-			visible = true;
-			lv_obj_clear_flag(indicator, LV_OBJ_FLAG_HIDDEN);
-		} else {
-			return;
-		}
-	}
 
 	enum knob_mode mode = knob_get_mode(knob);
-	if (mode == KNOB_SPRING || mode == KNOB_DAMPED || mode == KNOB_SWITCH) {
-		/*
-		 * Always use absolute position zero for these modes
-		 * TODO: Need a better way to determine
-		 */
-		dp = state.current_angle - PI;
+	bool absolute_zero =
+		mode == KNOB_SPRING || mode == KNOB_DAMPED || mode == KNOB_SWITCH;
+
+	const struct knob_indicator_geometry geometry = {
+		.margin = MARGIN_V,
+		.indicator_h = INDICATOR_H,
+		.track_h = TRACK_H,
+	};
+	struct knob_indicator_frame frame;
+
+	if (!knob_indicator_model_step(&model, state.current_angle, state.target_voltage,
+				       absolute_zero, &geometry, &frame)) {
+		return;
 	}
 
-	if (visible) {
-		float item_h = INDICATOR_H;
-		float item_y = (float)TRACK_H / 2.0f;
+	if (frame.visibility_changed && frame.visible) {
+		lv_obj_clear_flag(indicator, LV_OBJ_FLAG_HIDDEN);
+	}
 
-		if (dp < -PI_2) {
-			dp = -PI_2;
-			position_zero = state.current_angle - dp;
-		} else if (dp > PI_2) {
-			dp = PI_2;
-			position_zero = state.current_angle - dp;
-		}
-
-		item_y += dp / PI_2 * (float)TRACK_H / 2.0f;
-
-		float tail_h = INDICATOR_T * state.target_voltage;
-		tail_h = LV_ABS(tail_h);
-		if (tail_h > 4.0f) {
-			item_h += tail_h;
-			item_y -= tail_h / 2.0f;
-		}
-
-		lv_coord_t fin_item_y = (lv_coord_t)(MARGIN_V + item_y - INDICATOR_H / 2.0f);
-		lv_coord_t fin_item_h = (lv_coord_t)item_h;
-
-		if (fin_item_y == last_item_y && fin_item_h == last_item_h) {
-			return;
-		}
-
-		lv_obj_set_y(indicator, fin_item_y);
-		lv_obj_set_height(indicator, fin_item_h);
+	if (frame.frame_changed) {
+		lv_obj_set_y(indicator, (lv_coord_t)frame.y);
+		lv_obj_set_height(indicator, (lv_coord_t)frame.height);
 
 		if (lv_obj_has_flag(indicator, LV_OBJ_FLAG_HIDDEN)) {
 			lv_obj_clear_flag(indicator, LV_OBJ_FLAG_HIDDEN);
 		}
 
 		k_work_reschedule(&hide_work, K_MSEC(1000));
-
-		last_item_y = fin_item_y;
-		last_item_h = fin_item_h;
 	}
 }
 
@@ -168,10 +127,8 @@ int knob_indicator_init(lv_obj_t *parent)
 	lv_obj_set_style_border_width(indicator, INDICATOR_BD, LV_PART_MAIN);
 	lv_obj_add_flag(indicator, LV_OBJ_FLAG_HIDDEN);
 
-	visible = false;
-
 	motor_inspect(motor, &state);
-	position_zero = state.current_angle;
+	knob_indicator_model_init(&model, state.current_angle);
 
 	knob_indicator_refresh_start();
 
