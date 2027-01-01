@@ -117,9 +117,9 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" firmware/* --clobber
+            gh release edit "$tag" --notes-file RELEASE_NOTES.md
           else
             gh release create "$tag" firmware/* \
               --title "$tag" \
-              --notes-file RELEASE_NOTES.md \
-              --prerelease
+              --notes-file RELEASE_NOTES.md
           fi
