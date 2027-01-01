@@ -8,6 +8,7 @@
 
 #include <app/screen_app.h>
 #include <app/screen_config.h>
+#include <app/screen_config_model.h>
 #include <app/screen_power.h>
 #include <app/vu_meter.h>
 #include <app/vu_style.h>
@@ -63,125 +64,78 @@ static bool handle_screen_set_config(const usb_comm_MessageH2D *h2d, usb_comm_Me
 				     const void *bytes, uint32_t bytes_len)
 {
 	const usb_comm_ScreenConfig *req = &h2d->payload.screen_config;
+	struct screen_config_request request = { 0 };
+	struct screen_config_model_update update;
 	struct app_screen_config cfg = screen_config_get();
-	uint8_t order[APP_SCREEN_PAGE_COUNT];
-	uint8_t disabled[APP_SCREEN_PAGE_COUNT];
-	uint8_t disabled_count;
-	bool cfg_changed = false;
-	bool layout_changed = false;
+	struct screen_pages pages;
+	uint32_t count;
 
 	ARG_UNUSED(bytes);
 	ARG_UNUSED(bytes_len);
 
-	if (req->has_long_press_ms) {
-		if (req->long_press_ms < APP_SCREEN_LONG_PRESS_MS_MIN ||
-		    req->long_press_ms > APP_SCREEN_LONG_PRESS_MS_MAX) {
-			return false;
-		}
-		cfg.long_press_ms = (uint16_t)req->long_press_ms;
-		cfg_changed = true;
+	request.has_long_press_ms = req->has_long_press_ms;
+	request.long_press_ms = req->long_press_ms;
+	request.has_heat_half_life_ms = req->has_heat_half_life_ms;
+	request.heat_half_life_ms = req->heat_half_life_ms;
+	request.has_wpm_window_s = req->has_wpm_window_s;
+	request.wpm_window_s = req->wpm_window_s;
+	request.has_page = req->has_page;
+	request.page = req->page;
+	request.has_language = req->has_language;
+	request.language = req->language;
+	request.page_order_count = req->page_order_count;
+	request.page_disabled_count = req->page_disabled_count;
+
+	count = req->page_order_count;
+	if (count > APP_SCREEN_PAGE_COUNT) {
+		count = APP_SCREEN_PAGE_COUNT;
+	}
+	for (uint32_t i = 0; i < count; i++) {
+		request.page_order[i] = req->page_order[i];
 	}
 
-	if (req->has_heat_half_life_ms) {
-		if (req->heat_half_life_ms < APP_SCREEN_HEAT_HALF_LIFE_MS_MIN ||
-		    req->heat_half_life_ms > APP_SCREEN_HEAT_HALF_LIFE_MS_MAX) {
-			return false;
-		}
-		cfg.heat_half_life_ms = (uint16_t)req->heat_half_life_ms;
-		cfg_changed = true;
+	count = req->page_disabled_count;
+	if (count > APP_SCREEN_PAGE_COUNT) {
+		count = APP_SCREEN_PAGE_COUNT;
+	}
+	for (uint32_t i = 0; i < count; i++) {
+		request.page_disabled[i] = req->page_disabled[i];
 	}
 
-	if (req->has_wpm_window_s) {
-		if (req->wpm_window_s < APP_SCREEN_WPM_WINDOW_S_MIN ||
-		    req->wpm_window_s > APP_SCREEN_WPM_WINDOW_S_MAX) {
-			return false;
-		}
-		cfg.wpm_window_s = (uint16_t)req->wpm_window_s;
-		cfg_changed = true;
-	}
+	screen_config_pages_get(&pages);
 
-	if (req->has_page && req->page >= APP_SCREEN_PAGE_COUNT) {
+	if (!screen_config_model_apply_update(&request, &cfg, &pages, &update)) {
 		return false;
 	}
 
-	if (req->has_language && req->language >= APP_SCREEN_LANGUAGE_COUNT) {
+	if (update.config_changed && screen_config_set(&update.config) != 0) {
 		return false;
 	}
 
-	screen_config_page_order_get(order);
-	disabled_count = screen_config_page_disabled_get(disabled);
-
-	if (req->page_order_count != 0 || req->page_disabled_count != 0) {
-		if (req->page_order_count > (pb_size_t)APP_SCREEN_PAGE_COUNT ||
-		    req->page_disabled_count > (pb_size_t)APP_SCREEN_PAGE_COUNT) {
-			return false;
-		}
-
-		if (req->page_order_count != 0) {
-			if (req->page_order_count != (pb_size_t)APP_SCREEN_PAGE_COUNT) {
-				return false;
-			}
-			for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
-				if (req->page_order[i] >= APP_SCREEN_PAGE_COUNT) {
-					return false;
-				}
-				order[i] = (uint8_t)req->page_order[i];
-			}
-		}
-
-		disabled_count = (uint8_t)req->page_disabled_count;
-		for (uint8_t i = 0; i < disabled_count; i++) {
-			if (req->page_disabled[i] >= APP_SCREEN_PAGE_COUNT) {
-				return false;
-			}
-			disabled[i] = (uint8_t)req->page_disabled[i];
-		}
-
-		if (screen_config_pages_validate(order, APP_SCREEN_PAGE_COUNT, disabled,
-						 disabled_count) != 0) {
-			return false;
-		}
-
-		layout_changed = true;
-	}
-
-	if (req->has_page) {
-		uint8_t requested = (uint8_t)req->page;
-
-		for (uint8_t i = 0; i < disabled_count; i++) {
-			if (disabled[i] == requested) {
-				return false;
-			}
-		}
-	}
-
-	if (cfg_changed && screen_config_set(&cfg) != 0) {
-		return false;
-	}
-
-	if (cfg_changed) {
+	if (update.config_changed) {
 		screen_power_note_activity();
 	}
 
-	if (layout_changed &&
-	    screen_config_pages_set(order, APP_SCREEN_PAGE_COUNT, disabled,
-				    disabled_count) != 0) {
+	if (update.layout_changed &&
+	    screen_config_pages_set(update.page_order, APP_SCREEN_PAGE_COUNT,
+				    update.page_disabled,
+				    update.page_disabled_count) != 0) {
 		return false;
 	}
 
-	if (req->has_page) {
-		screen_app_set_page((uint8_t)req->page);
-	} else if (layout_changed) {
+	if (update.has_page) {
+		screen_app_set_page(update.page);
+	} else if (update.layout_changed) {
 		screen_app_refresh_layout();
 	}
 
-	if (req->has_language) {
+	if (update.has_language) {
 		uint8_t previous = screen_config_language_get();
 
-		if (screen_config_language_set((uint8_t)req->language) != 0) {
+		if (screen_config_language_set(update.language) != 0) {
 			return false;
 		}
-		if (previous != (uint8_t)req->language) {
+		if (previous != update.language) {
 			screen_app_refresh_language();
 		}
 	}

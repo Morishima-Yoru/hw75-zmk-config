@@ -22,8 +22,11 @@ all: test
 test: $(BINS)
 	@set -e; for t in $(BINS); do echo "=== $$t"; ./$$t; done
 
+build/test_screen_config_model: $(MODEL_DIR)/screen_pages.c
+
 $(BINS): build/test_%: test_%.c test.h $(MODEL_DIR)/%.c | build
-	$(CC) $(CFLAGS) $(CPPFLAGS) -o $@ test_$*.c $(MODEL_DIR)/$*.c $(LDLIBS)
+	$(CC) $(CFLAGS) $(CPPFLAGS) -o $@ test_$*.c $(MODEL_DIR)/$*.c \
+		$(if $(filter screen_config_model,$*),$(MODEL_DIR)/screen_pages.c) $(LDLIBS)
 
 build:
 	mkdir -p build
