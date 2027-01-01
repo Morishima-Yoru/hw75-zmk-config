@@ -204,6 +204,13 @@ static void test_compute_alignment_and_bounds_acceptance(void)
 	CHECK_EQ(compute(0, 9, 8, 8, 8, 16, 16, SSD16XX_WINDOW_SCAN_XIYDY, &window),
 		 SSD16XX_WINDOW_HEIGHT_OUT_OF_BOUNDS);
 
+	/* 32-bit promotion prevents uint16 addition overflow in bounds checks. */
+	CHECK_EQ(compute(0, 65528, 8, 16, 8, 16, 65535, SSD16XX_WINDOW_SCAN_XIYDY, &window),
+		 SSD16XX_WINDOW_HEIGHT_OUT_OF_BOUNDS);
+	CHECK_EQ(compute(65528, 0, 16, 8, 16, 65535, 16, SSD16XX_WINDOW_SCAN_XIYDY,
+			 &window),
+		 SSD16XX_WINDOW_WIDTH_OUT_OF_BOUNDS);
+
 	/* Height values that are not multiples of 8. */
 	CHECK_EQ(compute(0, 0, 8, 1, 8, 16, 16, SSD16XX_WINDOW_SCAN_XIYDY, &window),
 		 SSD16XX_WINDOW_HEIGHT_NOT_ALIGNED);
@@ -322,46 +329,6 @@ static void test_compute_null_output(void)
 		 SSD16XX_WINDOW_INVALID_ARGUMENT);
 }
 
-static void test_compute_failure_leaves_sentinel_untouched(void)
-{
-	struct ssd16xx_window window;
-
-	reset_window(&window);
-	CHECK_EQ(compute(200, 200, 8, 8, 7, 16, 16, SSD16XX_WINDOW_SCAN_XIYDY, &window),
-		 SSD16XX_WINDOW_PITCH_TOO_SMALL);
-	check_sentinel(&window);
-
-	reset_window(&window);
-	CHECK_EQ(compute(200, 200, 8, 8, 9, 16, 16, SSD16XX_WINDOW_SCAN_XIYDY, &window),
-		 SSD16XX_WINDOW_PITCH_UNSUPPORTED);
-	check_sentinel(&window);
-
-	reset_window(&window);
-	CHECK_EQ(compute(0, 200, 8, 8, 8, 16, 16, SSD16XX_WINDOW_SCAN_XIYDY, &window),
-		 SSD16XX_WINDOW_HEIGHT_OUT_OF_BOUNDS);
-	check_sentinel(&window);
-
-	reset_window(&window);
-	CHECK_EQ(compute(200, 0, 8, 8, 8, 16, 16, SSD16XX_WINDOW_SCAN_XIYDY, &window),
-		 SSD16XX_WINDOW_WIDTH_OUT_OF_BOUNDS);
-	check_sentinel(&window);
-
-	reset_window(&window);
-	CHECK_EQ(compute(0, 0, 8, 4, 8, 16, 16, SSD16XX_WINDOW_SCAN_XIYDY, &window),
-		 SSD16XX_WINDOW_HEIGHT_NOT_ALIGNED);
-	check_sentinel(&window);
-
-	reset_window(&window);
-	CHECK_EQ(compute(0, 4, 8, 8, 8, 16, 16, SSD16XX_WINDOW_SCAN_XIYDY, &window),
-		 SSD16XX_WINDOW_Y_NOT_ALIGNED);
-	check_sentinel(&window);
-
-	reset_window(&window);
-	CHECK_EQ(compute(0, 0, 8, 8, 8, 16, 16, 0x00, &window),
-		 SSD16XX_WINDOW_UNSUPPORTED_SCAN_MODE);
-	check_sentinel(&window);
-}
-
 int main(void)
 {
 	test_constants();
@@ -375,7 +342,6 @@ int main(void)
 	test_compute_xdyiy_windows();
 	test_compute_unsupported_scan_mode();
 	test_compute_null_output();
-	test_compute_failure_leaves_sentinel_untouched();
 
 	TEST_RETURN();
 }

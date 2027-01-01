@@ -16,8 +16,8 @@
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
-BUILD_ASSERT(sizeof(struct led_rgb) == LED_STRIP_REMAP_PIXEL_SIZE,
-	     "led_rgb size must match the remap model pixel size");
+BUILD_ASSERT(sizeof(struct led_rgb) <= LED_STRIP_REMAP_MAX_PIXEL_SIZE,
+	     "led_rgb size exceeds the remap model pixel buffer");
 
 struct led_strip_remap_data {
 	struct led_rgb *pixels;
@@ -46,7 +46,8 @@ static int led_strip_remap_apply(const struct device *dev)
 
 	led_strip_remap_model_compose((uint8_t *)data->output, config->map_len,
 				      (const uint8_t *)data->pixels, config->indicators,
-				      data->indicators, config->indicator_cnt);
+				      data->indicators, config->indicator_cnt,
+				      sizeof(struct led_rgb));
 
 	ret = led_strip_update_rgb(config->led_strip, data->output, config->map_len);
 
@@ -64,7 +65,8 @@ static int led_strip_remap_update_rgb(const struct device *dev, struct led_rgb *
 	k_mutex_lock(&data->lock, K_FOREVER);
 
 	led_strip_remap_model_update((uint8_t *)data->pixels, (const uint8_t *)pixels,
-				     (uint32_t)num_pixels, config->map, config->map_len);
+				     (uint32_t)num_pixels, config->map, config->map_len,
+				     sizeof(struct led_rgb));
 
 	k_mutex_unlock(&data->lock);
 
@@ -86,7 +88,7 @@ int led_strip_remap_set(const struct device *dev, const char *label, struct led_
 	k_mutex_lock(&data->lock, K_FOREVER);
 
 	led_strip_remap_model_set(data->indicators, config->indicators, config->indicator_cnt,
-				  label, (const uint8_t *)pixel);
+				  label, (const uint8_t *)pixel, sizeof(struct led_rgb));
 
 	k_mutex_unlock(&data->lock);
 
@@ -145,6 +147,8 @@ static int led_strip_remap_init(const struct device *dev)
 			config->led_strip->name, config->led_strip_len);
 		return -EINVAL;
 	case LED_STRIP_REMAP_VALIDATE_INVALID_ARGUMENT:
+		LOG_ERR("%s: invalid remap configuration", dev->name);
+		return -EINVAL;
 	default:
 		return -EINVAL;
 	}

@@ -43,6 +43,7 @@ ssd16xx_window_compute(uint16_t x, uint16_t y, uint16_t width, uint16_t height, 
 		return SSD16XX_WINDOW_Y_NOT_ALIGNED;
 	}
 
+	/* Signed divisor keeps the driver's division behavior for zero-extent windows. */
 	switch (scan_mode) {
 	case SSD16XX_WINDOW_SCAN_XIYDY:
 		window.x_start = (uint16_t)(y / (int)SSD16XX_WINDOW_PIXELS_PER_BYTE);

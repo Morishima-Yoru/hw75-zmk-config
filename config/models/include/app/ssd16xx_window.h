@@ -37,4 +37,9 @@ ssd16xx_window_compute(uint16_t x, uint16_t y, uint16_t width, uint16_t height, 
 		       uint16_t panel_width, uint16_t panel_height, uint8_t scan_mode,
 		       struct ssd16xx_window *out);
 
+/*
+ * Encode an address parameter as little-endian bytes into data.
+ * Returns 1 for bits == 8, 2 for bits == 16, and 0 for other bit widths or a
+ * NULL data pointer (data is left untouched when returning 0).
+ */
 size_t ssd16xx_window_encode_param(uint16_t value, uint8_t bits, uint8_t *data);

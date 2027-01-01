@@ -19,9 +19,8 @@ LOG_MODULE_REGISTER(ssd16xx);
 #include <zephyr/sys/byteorder.h>
 
 #include <zephyr/display/ssd16xx.h>
-#include "ssd16xx_regs.h"
-
 #include <app/ssd16xx_window.h>
+#include "ssd16xx_regs.h"
 
 /**
  * SSD16xx compatible EPD controller driver.
@@ -42,7 +41,6 @@ BUILD_ASSERT(SSD16XX_DATA_ENTRY_XIYDY == SSD16XX_WINDOW_SCAN_XIYDY,
 	     "SSD16xx scan mode XIYDY mismatch");
 BUILD_ASSERT(SSD16XX_DATA_ENTRY_XDYIY == SSD16XX_WINDOW_SCAN_XDYIY,
 	     "SSD16xx scan mode XDYIY mismatch");
-
 
 enum ssd16xx_profile_type {
 	SSD16XX_PROFILE_FULL = 0,
@@ -256,7 +254,7 @@ static inline size_t push_y_param(const struct device *dev,
 	len = ssd16xx_window_encode_param(y, config->quirks->pp_height_bits,
 					  data);
 	if (len == 0) {
-		LOG_ERR("Unsupported pp_height_bitsa %u",
+		LOG_ERR("Unsupported pp_height_bits %u",
 			config->quirks->pp_height_bits);
 	}
 
@@ -405,6 +403,7 @@ static int ssd16xx_set_window(const struct device *dev,
 		return -EINVAL;
 	case SSD16XX_WINDOW_UNSUPPORTED_SCAN_MODE:
 	case SSD16XX_WINDOW_INVALID_ARGUMENT:
+	default:
 		return -EINVAL;
 	}
 
