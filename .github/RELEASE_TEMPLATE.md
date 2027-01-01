@@ -17,12 +17,12 @@
 4. HW-75 主键盘使用 QMK 固件（`hw75-qmk`），本仓库 release 仅提供 Dynamic 扩展模块固件；
    旧版 ZMK `hw75_keyboard` 已停止发布。
 
-[hw75_dynamic@A-zmk.bin]: https://github.com/xingrz/zmk-config_helloword_hw-75/releases/download/{{TAG}}/hw75_dynamic@A-zmk.bin
-[hw75_dynamic@A-zmk.hex]: https://github.com/xingrz/zmk-config_helloword_hw-75/releases/download/{{TAG}}/hw75_dynamic@A-zmk.hex
-[hw75_dynamic@A-zmk.uf2]: https://github.com/xingrz/zmk-config_helloword_hw-75/releases/download/{{TAG}}/hw75_dynamic@A-zmk.uf2
-[hw75_dynamic@B-zmk.bin]: https://github.com/xingrz/zmk-config_helloword_hw-75/releases/download/{{TAG}}/hw75_dynamic@B-zmk.bin
-[hw75_dynamic@B-zmk.hex]: https://github.com/xingrz/zmk-config_helloword_hw-75/releases/download/{{TAG}}/hw75_dynamic@B-zmk.hex
-[hw75_dynamic@B-zmk.uf2]: https://github.com/xingrz/zmk-config_helloword_hw-75/releases/download/{{TAG}}/hw75_dynamic@B-zmk.uf2
+[hw75_dynamic@A-zmk.bin]: https://github.com/{{REPO}}/releases/download/{{TAG}}/hw75_dynamic@A-zmk.bin
+[hw75_dynamic@A-zmk.hex]: https://github.com/{{REPO}}/releases/download/{{TAG}}/hw75_dynamic@A-zmk.hex
+[hw75_dynamic@A-zmk.uf2]: https://github.com/{{REPO}}/releases/download/{{TAG}}/hw75_dynamic@A-zmk.uf2
+[hw75_dynamic@B-zmk.bin]: https://github.com/{{REPO}}/releases/download/{{TAG}}/hw75_dynamic@B-zmk.bin
+[hw75_dynamic@B-zmk.hex]: https://github.com/{{REPO}}/releases/download/{{TAG}}/hw75_dynamic@B-zmk.hex
+[hw75_dynamic@B-zmk.uf2]: https://github.com/{{REPO}}/releases/download/{{TAG}}/hw75_dynamic@B-zmk.uf2
 
 [上位机驱动]: https://github.com/xingrz/zmk-config_helloword_hw-75/wiki/%E4%B8%8A%E4%BD%8D%E6%9C%BA%E9%A9%B1%E5%8A%A8
 [Bootloader]: https://github.com/xingrz/zmk-config_helloword_hw-75/wiki/Bootloader

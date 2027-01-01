@@ -106,7 +106,9 @@ jobs:
 
       - name: Prepare release notes
         run: |
-          sed 's/{{TAG}}/${{ github.ref_name }}/g' .github/RELEASE_TEMPLATE.md > RELEASE_NOTES.md
+          sed -e 's/{{TAG}}/${{ github.ref_name }}/g' \
+              -e 's/{{REPO}}/${{ github.repository }}/g' \
+              .github/RELEASE_TEMPLATE.md > RELEASE_NOTES.md
 
       - name: Publish release
         env:
