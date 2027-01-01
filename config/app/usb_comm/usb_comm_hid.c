@@ -12,6 +12,8 @@ LOG_MODULE_REGISTER(usb_comm, CONFIG_HW75_USB_COMM_LOG_LEVEL);
 #include <zephyr/usb/usb_device.h>
 #include <zephyr/usb/class/usb_hid.h>
 
+#include <app/usb_comm_tx.h>
+
 #include "usb_comm_hid.h"
 
 #define HID_COMM_REPORT_ID (1)
@@ -93,18 +95,12 @@ int usb_comm_hid_send(uint8_t *data, uint32_t len)
 	LOG_HEXDUMP_DBG(data, MIN(len, 64), "message data");
 
 	static uint8_t tx_buf[HID_COMM_REPORT_COUNT + 1];
-	uint32_t tx_len;
+	struct usb_comm_tx tx;
 
 	uint32_t written;
 
-	tx_buf[0] = HID_COMM_REPORT_ID;
-	do {
-		tx_len = MIN(HID_COMM_REPORT_COUNT - 1, len);
-		tx_buf[1] = tx_len & 0xFF;
-		memcpy(tx_buf + 2, data, tx_len);
-		data += tx_len;
-		len -= tx_len;
-
+	usb_comm_tx_init(&tx, HID_COMM_REPORT_ID, data, len);
+	while (usb_comm_tx_next(&tx, tx_buf, sizeof(tx_buf))) {
 		k_sem_take(&hid_sem, K_MSEC(30));
 
 		LOG_DBG("packet size %u", sizeof(tx_buf));
@@ -121,7 +117,7 @@ int usb_comm_hid_send(uint8_t *data, uint32_t len)
 				written);
 			return -EIO;
 		}
-	} while (len);
+	}
 
 	return 0;
 }
