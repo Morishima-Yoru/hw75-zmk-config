@@ -19,6 +19,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/events/layer_state_changed.h>
 
 #include <app/events/knob_layout_changed.h>
+#include <app/knob_text.h>
 
 #ifdef CONFIG_HW75_KNOB
 #include "knob_app.h"
@@ -34,8 +35,6 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define LAYER_CHILD_LEN(node) 1 +
 #define KEYMAP_LAYERS_NUM (DT_FOREACH_CHILD(KEYMAP_NODE, LAYER_CHILD_LEN) 0)
-
-#define DEFAULT_LAYER_ICON 0xF11C
 
 LV_FONT_DECLARE(mono_19);
 LV_FONT_DECLARE(zfull_12);
@@ -64,37 +63,19 @@ static bool layer_disabled(uint8_t layer_id)
 
 static void layer_icon_text(uint8_t layer_id, char out[5])
 {
-	uint32_t cp = DEFAULT_LAYER_ICON;
+	uint32_t cp = KNOB_TEXT_ICON_DEFAULT;
 
 #ifdef CONFIG_HW75_KNOB
 	const struct knob_pref *pref = knob_app_get_pref(layer_id);
 
-	if (pref != NULL && pref->icon >= 0xF101 && pref->icon <= 0xF1B4) {
-		cp = pref->icon;
+	if (pref != NULL) {
+		cp = knob_text_icon_or_default(pref->icon);
 	}
 #else
 	ARG_UNUSED(layer_id);
 #endif
 
-	if (cp < 0x80) {
-		out[0] = (char)cp;
-		out[1] = '\0';
-	} else if (cp < 0x800) {
-		out[0] = (char)(0xC0 | (cp >> 6));
-		out[1] = (char)(0x80 | (cp & 0x3F));
-		out[2] = '\0';
-	} else if (cp < 0x10000) {
-		out[0] = (char)(0xE0 | (cp >> 12));
-		out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
-		out[2] = (char)(0x80 | (cp & 0x3F));
-		out[3] = '\0';
-	} else {
-		out[0] = (char)(0xF0 | (cp >> 18));
-		out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
-		out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
-		out[3] = (char)(0x80 | (cp & 0x3F));
-		out[4] = '\0';
-	}
+	knob_text_encode_utf8(cp, out);
 }
 
 static void update_layer_status(struct layer_status_state *state)

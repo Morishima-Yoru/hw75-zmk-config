@@ -25,6 +25,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <app/events/knob_layout_changed.h>
 #include <app/events/knob_state_changed.h>
 #include <app/knob_layout.h>
+#include <app/knob_text.h>
 #include <app/qmk_keycode.h>
 
 #include "knob_app.h"
@@ -45,16 +46,14 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define LAYER_PROFILE(node) DT_PROP_OR(node, profile, DT_NODELABEL(profile_encoder))
 
-#define KNOB_ICON_VALID(cp) ((cp) >= KNOB_PREF_ICON_MIN && (cp) <= KNOB_PREF_ICON_MAX)
-
 #define LAYER_ICON_CODEPOINT(node)                                                                 \
 	(((((uint32_t)DT_PROP_BY_IDX(node, icon, 0)) & 0x0FU) << 12) |                             \
 	 ((((uint32_t)DT_PROP_BY_IDX(node, icon, 1)) & 0x3FU) << 6) |                              \
 	 (((uint32_t)DT_PROP_BY_IDX(node, icon, 2)) & 0x3FU))
 
 #define LAYER_ICON(node)                                                                           \
-	(KNOB_ICON_VALID(LAYER_ICON_CODEPOINT(node)) ? LAYER_ICON_CODEPOINT(node)                \
-						     : KNOB_PREF_ICON_DEFAULT)
+	(KNOB_TEXT_ICON_VALID(LAYER_ICON_CODEPOINT(node)) ? LAYER_ICON_CODEPOINT(node)           \
+							  : KNOB_TEXT_ICON_DEFAULT)
 
 #define LAYER_PREF(node)                                                                           \
 	{                                                                                          \
@@ -511,96 +510,19 @@ enum knob_function_kind knob_app_get_function_kind(uint8_t layer_id)
 	return KNOB_FUNCTION_KEYBIND;
 }
 
-static bool knob_utf8_valid(const char *label, size_t len)
-{
-	size_t i = 0;
-
-	while (i < len) {
-		uint8_t c = (uint8_t)label[i];
-		size_t extra;
-
-		if (c < 0x80) {
-			i++;
-			continue;
-		} else if ((c & 0xE0) == 0xC0) {
-			if (c < 0xC2) {
-				return false;
-			}
-			extra = 1;
-		} else if ((c & 0xF0) == 0xE0) {
-			extra = 2;
-		} else if ((c & 0xF8) == 0xF0) {
-			if (c > 0xF4) {
-				return false;
-			}
-			extra = 3;
-		} else {
-			return false;
-		}
-
-		if (i + extra >= len) {
-			return false;
-		}
-		for (size_t j = 1; j <= extra; j++) {
-			if (((uint8_t)label[i + j] & 0xC0) != 0x80) {
-				return false;
-			}
-		}
-
-		if (c == 0xE0 && (uint8_t)label[i + 1] < 0xA0) {
-			return false;
-		}
-		if (c == 0xED && (uint8_t)label[i + 1] >= 0xA0) {
-			return false;
-		}
-		if (c == 0xF0 && (uint8_t)label[i + 1] < 0x90) {
-			return false;
-		}
-		if (c == 0xF4 && (uint8_t)label[i + 1] >= 0x90) {
-			return false;
-		}
-
-		i += extra + 1;
-	}
-
-	return true;
-}
-
 bool knob_app_label_valid(const char *label)
 {
-	if (label == NULL) {
-		return false;
-	}
-
-	size_t len = 0;
-	while (len < KNOB_PREF_LABEL_LEN && label[len] != '\0') {
-		len++;
-	}
-
-	if (len == 0 || len >= KNOB_PREF_LABEL_LEN) {
-		return false;
-	}
-
-	return knob_utf8_valid(label, len);
+	return knob_text_label_valid(label);
 }
 
 bool knob_app_icon_valid(uint32_t icon)
 {
-	return icon >= KNOB_PREF_ICON_MIN && icon <= KNOB_PREF_ICON_MAX;
+	return knob_text_icon_valid(icon);
 }
 
 static void knob_app_copy_label(char dest[KNOB_PREF_LABEL_LEN], const char *src)
 {
-	memset(dest, 0, KNOB_PREF_LABEL_LEN);
-	if (src == NULL || !knob_app_label_valid(src)) {
-		return;
-	}
-
-	size_t len = 0;
-	while (len < KNOB_PREF_LABEL_LEN - 1 && src[len] != '\0') {
-		len++;
-	}
-	memcpy(dest, src, len);
+	knob_text_copy_label(dest, src);
 }
 
 uint32_t knob_app_qmk_keycode_to_zmk(uint32_t code)
