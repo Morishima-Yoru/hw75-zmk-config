@@ -8,6 +8,7 @@
 
 #include <zmk/rgb_underglow.h>
 #include <app/indicator.h>
+#include <app/indicator_settings.h>
 
 static bool handle_rgb_get_state(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *d2h,
 				 const void *bytes, uint32_t bytes_len);
@@ -143,17 +144,20 @@ static bool handle_rgb_set_indicator(const usb_comm_MessageH2D *h2d, usb_comm_Me
 				     const void *bytes, uint32_t bytes_len)
 {
 	const usb_comm_RgbIndicator *req = &h2d->payload.rgb_indicator;
+	const struct indicator_settings_update update = {
+		.has_enable = req->has_enable,
+		.enable = req->enable,
+		.has_brightness = req->has_brightness,
+		.brightness = req->brightness,
+		.has_hue = req->has_hue,
+		.hue = req->hue,
+		.has_saturation = req->has_saturation,
+		.saturation = req->saturation,
+		.has_effect = req->has_effect,
+		.effect = (uint32_t)req->effect,
+	};
 
-	if (req->has_brightness && req->brightness > 255) {
-		return false;
-	}
-	if (req->has_hue && req->hue >= 360) {
-		return false;
-	}
-	if (req->has_saturation && req->saturation > 100) {
-		return false;
-	}
-	if (req->has_effect && (uint32_t)req->effect > (uint32_t)INDICATOR_EFFECT_SWIRL) {
+	if (!indicator_settings_update_valid(&update)) {
 		return false;
 	}
 

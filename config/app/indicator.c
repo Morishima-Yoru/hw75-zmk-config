@@ -16,11 +16,10 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #include <app/indicator.h>
 #include <app/indicator_effect.h>
+#include <app/indicator_settings.h>
 
 #define STRIP_CHOSEN          DT_CHOSEN(zmk_underglow)
 #define STRIP_INDICATOR_LABEL "STATUS"
-#define INDICATOR_DEFAULT_HUE 120
-#define INDICATOR_DEFAULT_SATURATION 100
 #define INDICATOR_SAVE_DEBOUNCE_MS 300
 #define INDICATOR_PREVIEW_MS 2000
 #define INDICATOR_ANIM_TICK_MS 33
@@ -30,9 +29,9 @@ static const struct device *led_strip;
 static struct indicator_settings settings = {
 	.enable = true,
 	.brightness = CONFIG_HW75_INDICATOR_BRIGHTNESS_ACTIVE,
-	.hue = INDICATOR_DEFAULT_HUE,
-	.saturation = INDICATOR_DEFAULT_SATURATION,
-	.effect = INDICATOR_EFFECT_SOLID,
+	.hue = INDICATOR_SETTINGS_DEFAULT_HUE,
+	.saturation = INDICATOR_SETTINGS_DEFAULT_SATURATION,
+	.effect = INDICATOR_SETTINGS_DEFAULT_EFFECT,
 };
 
 static struct k_mutex lock;
@@ -132,37 +131,6 @@ uint32_t indicator_clear_bits(uint32_t bits)
 }
 
 #ifdef CONFIG_SETTINGS
-#define INDICATOR_SETTINGS_VERSION 2
-
-struct indicator_settings_legacy {
-	bool enable;
-	uint8_t brightness_active;
-	uint8_t brightness_inactive;
-};
-
-struct indicator_settings_old {
-	bool enable;
-	uint8_t brightness_active;
-	uint8_t brightness_inactive;
-	uint16_t hue;
-	uint8_t saturation;
-};
-
-struct indicator_settings_v2 {
-	uint8_t version;
-	bool enable;
-	uint16_t brightness;
-	uint16_t hue;
-	uint8_t saturation;
-	uint8_t effect;
-	uint16_t reserved; // Keeps layout distinct from legacy 8-byte settings.
-};
-
-BUILD_ASSERT(sizeof(struct indicator_settings_legacy) == 3,
-	     "Legacy indicator settings size changed");
-BUILD_ASSERT(sizeof(struct indicator_settings_old) == 8, "Old indicator settings size changed");
-BUILD_ASSERT(sizeof(struct indicator_settings_v2) == 10, "Indicator settings size changed");
-
 static int indicator_settings_load_cb(const char *name, size_t len, settings_read_cb read_cb,
 				      void *cb_arg, void *param)
 {
@@ -173,71 +141,48 @@ static int indicator_settings_load_cb(const char *name, size_t len, settings_rea
 		return 0;
 	}
 
-	if (len == sizeof(struct indicator_settings_legacy)) {
-		struct indicator_settings_legacy legacy;
-
-		ret = read_cb(cb_arg, &legacy, sizeof(legacy));
-		if (ret < 0) {
-			LOG_ERR("Failed to read legacy indicator settings: %d", ret);
-			return 0;
-		}
-
-		settings.enable = legacy.enable;
-		settings.brightness = legacy.brightness_active;
-		settings.hue = INDICATOR_DEFAULT_HUE;
-		settings.saturation = INDICATOR_DEFAULT_SATURATION;
-		settings.effect = INDICATOR_EFFECT_SOLID;
-		LOG_DBG("Migrated legacy indicator settings");
-		return 0;
-	}
-
-	if (len == sizeof(struct indicator_settings_old)) {
-		struct indicator_settings_old old;
-
-		ret = read_cb(cb_arg, &old, sizeof(old));
-		if (ret < 0) {
-			LOG_ERR("Failed to read indicator settings: %d", ret);
-			return 0;
-		}
-
-		settings.enable = old.enable;
-		settings.brightness = old.brightness_active;
-		settings.hue = old.hue < 360 ? old.hue : INDICATOR_DEFAULT_HUE;
-		settings.saturation =
-			old.saturation <= 100 ? old.saturation : INDICATOR_DEFAULT_SATURATION;
-		settings.effect = INDICATOR_EFFECT_SOLID;
-		LOG_DBG("Migrated indicator settings");
-		return 0;
-	}
-
-	if (len != sizeof(struct indicator_settings_v2)) {
+	if (len != sizeof(struct indicator_settings_legacy) &&
+	    len != sizeof(struct indicator_settings_old) &&
+	    len != sizeof(struct indicator_settings_v2)) {
 		LOG_ERR("Invalid indicator settings size: %d", len);
 		return 0;
 	}
 
-	struct indicator_settings_v2 stored;
+	uint8_t raw[sizeof(struct indicator_settings_v2)];
 
-	ret = read_cb(cb_arg, &stored, sizeof(stored));
+	ret = read_cb(cb_arg, raw, len);
 	if (ret < 0) {
-		LOG_ERR("Failed to read indicator settings: %d", ret);
+		if (len == sizeof(struct indicator_settings_legacy)) {
+			LOG_ERR("Failed to read legacy indicator settings: %d", ret);
+		} else {
+			LOG_ERR("Failed to read indicator settings: %d", ret);
+		}
 		return 0;
 	}
 
-	if (stored.version != INDICATOR_SETTINGS_VERSION) {
-		LOG_ERR("Unsupported indicator settings version: %u", stored.version);
+	struct indicator_settings loaded;
+	enum indicator_settings_decode_result result =
+		indicator_settings_decode(raw, len, CONFIG_HW75_INDICATOR_BRIGHTNESS_ACTIVE,
+					  &loaded);
+	if (result == INDICATOR_SETTINGS_DECODE_UNSUPPORTED_VERSION) {
+		LOG_ERR("Unsupported indicator settings version: %u", raw[0]);
+		return 0;
+	}
+	if (result != INDICATOR_SETTINGS_DECODE_OK) {
+		LOG_ERR("Invalid indicator settings size: %d", len);
 		return 0;
 	}
 
-	settings.enable = stored.enable;
-	settings.brightness = stored.brightness <= 255 ? (uint8_t)stored.brightness
-						       : CONFIG_HW75_INDICATOR_BRIGHTNESS_ACTIVE;
-	settings.hue = stored.hue < 360 ? stored.hue : INDICATOR_DEFAULT_HUE;
-	settings.saturation =
-		stored.saturation <= 100 ? stored.saturation : INDICATOR_DEFAULT_SATURATION;
-	settings.effect =
-		stored.effect <= INDICATOR_EFFECT_SWIRL ? stored.effect : INDICATOR_EFFECT_SOLID;
+	settings = loaded;
 
-	LOG_DBG("Loaded indicator settings");
+	if (len == sizeof(struct indicator_settings_legacy)) {
+		LOG_DBG("Migrated legacy indicator settings");
+	} else if (len == sizeof(struct indicator_settings_old)) {
+		LOG_DBG("Migrated indicator settings");
+	} else {
+		LOG_DBG("Loaded indicator settings");
+	}
+
 	return 0;
 }
 
@@ -314,21 +259,21 @@ void indicator_set_brightness(uint8_t brightness)
 
 void indicator_set_hue(uint16_t hue)
 {
-	settings.hue = hue < 360 ? hue : INDICATOR_DEFAULT_HUE;
+	settings.hue = indicator_settings_normalize_hue(hue);
 	indicator_save_settings();
 	post_indicator_update();
 }
 
 void indicator_set_saturation(uint8_t saturation)
 {
-	settings.saturation = saturation <= 100 ? saturation : INDICATOR_DEFAULT_SATURATION;
+	settings.saturation = indicator_settings_normalize_saturation(saturation);
 	indicator_save_settings();
 	post_indicator_update();
 }
 
 void indicator_set_effect(uint8_t effect)
 {
-	settings.effect = effect <= INDICATOR_EFFECT_SWIRL ? effect : INDICATOR_EFFECT_SOLID;
+	settings.effect = indicator_settings_normalize_effect(effect);
 	indicator_save_settings();
 	indicator_anim_sync();
 	post_indicator_update();
