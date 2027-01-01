@@ -22,12 +22,9 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/event_manager.h>
 #include <zmk/events/activity_state_changed.h>
 #include <zmk/events/layer_state_changed.h>
-#include <dt-bindings/zmk/hid_usage.h>
-#include <dt-bindings/zmk/hid_usage_pages.h>
-#include <dt-bindings/zmk/modifiers.h>
 #include <app/events/knob_layout_changed.h>
 #include <app/events/knob_state_changed.h>
-#include <app/hid_mouse.h>
+#include <app/qmk_keycode.h>
 
 #include "knob_app.h"
 
@@ -649,106 +646,6 @@ static void knob_app_copy_label(char dest[KNOB_PREF_LABEL_LEN], const char *src)
 	memcpy(dest, src, len);
 }
 
-static bool knob_mouse_key(uint32_t code)
-{
-#if defined(CONFIG_HW75_HID_MOUSE)
-	return hid_mouse_is_mouse_key(code);
-#else
-	ARG_UNUSED(code);
-	return false;
-#endif
-}
-
-static bool qmk_consumer_usage(uint8_t code, uint16_t *usage)
-{
-	switch (code) {
-	case 0xA5:
-		*usage = HID_USAGE_CONSUMER_POWER;
-		return true;
-	case 0xA6:
-		*usage = HID_USAGE_CONSUMER_SLEEP;
-		return true;
-	case 0xA8:
-		*usage = HID_USAGE_CONSUMER_MUTE;
-		return true;
-	case 0xA9:
-		*usage = HID_USAGE_CONSUMER_VOLUME_INCREMENT;
-		return true;
-	case 0xAA:
-		*usage = HID_USAGE_CONSUMER_VOLUME_DECREMENT;
-		return true;
-	case 0xAB:
-		*usage = HID_USAGE_CONSUMER_SCAN_NEXT_TRACK;
-		return true;
-	case 0xAC:
-		*usage = HID_USAGE_CONSUMER_SCAN_PREVIOUS_TRACK;
-		return true;
-	case 0xAD:
-		*usage = HID_USAGE_CONSUMER_STOP;
-		return true;
-	case 0xAE:
-		*usage = HID_USAGE_CONSUMER_PLAY_PAUSE;
-		return true;
-	case 0xB0:
-		*usage = HID_USAGE_CONSUMER_EJECT;
-		return true;
-	case 0xBB:
-		*usage = HID_USAGE_CONSUMER_FAST_FORWARD;
-		return true;
-	case 0xBC:
-		*usage = HID_USAGE_CONSUMER_REWIND;
-		return true;
-	case 0xBD:
-		*usage = HID_USAGE_CONSUMER_DISPLAY_BRIGHTNESS_INCREMENT;
-		return true;
-	case 0xBE:
-		*usage = HID_USAGE_CONSUMER_DISPLAY_BRIGHTNESS_DECREMENT;
-		return true;
-	default:
-		return false;
-	}
-}
-
-static uint32_t qmk_keycode_to_zmk(uint32_t code)
-{
-	if (code == 0 || code > 0x1FFF || knob_mouse_key(code)) {
-		return 0;
-	}
-
-	uint8_t qmk_mods = (code >> 8) & 0x1F;
-	uint8_t zmk_mods = 0;
-
-	if (qmk_mods != 0) {
-		if (qmk_mods & 0x10) {
-			zmk_mods = (qmk_mods & 0x0F) << 4;
-		} else {
-			zmk_mods = qmk_mods;
-		}
-	}
-
-	uint8_t base = code & 0xFF;
-	uint16_t page = HID_USAGE_KEY;
-	uint16_t usage = base;
-	bool valid = (base >= 0x04 && base <= 0xA4) || (base >= 0xE0 && base <= 0xE7);
-
-	if (!valid) {
-		valid = qmk_consumer_usage(base, &usage);
-		if (valid) {
-			page = HID_USAGE_CONSUMER;
-		}
-	}
-
-	if (!valid) {
-		return 0;
-	}
-
-	uint32_t encoded = ZMK_HID_USAGE(page, usage);
-	if (zmk_mods != 0) {
-		encoded = APPLY_MODS(zmk_mods, encoded);
-	}
-	return encoded;
-}
-
 uint32_t knob_app_qmk_keycode_to_zmk(uint32_t code)
 {
 	return qmk_keycode_to_zmk(code);
@@ -759,9 +656,11 @@ bool knob_app_keycode_valid(uint32_t code)
 	if (code == 0) {
 		return true;
 	}
-	if (knob_mouse_key(code)) {
+#if defined(CONFIG_HW75_HID_MOUSE)
+	if (qmk_keycode_is_mouse(code)) {
 		return true;
 	}
+#endif
 	return qmk_keycode_to_zmk(code) != 0;
 }
 
