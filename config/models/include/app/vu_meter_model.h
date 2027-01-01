@@ -8,8 +8,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define VU_METER_MODEL_BUCKETS_PER_SEC 20U
-#define VU_METER_MODEL_MAX_BUCKETS (10U * VU_METER_MODEL_BUCKETS_PER_SEC)
+#define VU_METER_MODEL_BUCKET_MS 50U
+#define VU_METER_MODEL_BUCKETS_PER_SEC (1000U / VU_METER_MODEL_BUCKET_MS)
+#define VU_METER_MODEL_MAX_WINDOW_S 10U
+#define VU_METER_MODEL_MAX_BUCKETS                                                               \
+	(VU_METER_MODEL_MAX_WINDOW_S * VU_METER_MODEL_BUCKETS_PER_SEC)
 
 struct vu_meter_model {
 	float heat;

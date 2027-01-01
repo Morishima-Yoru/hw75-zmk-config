@@ -12,11 +12,15 @@
 
 static void test_size_and_default(void)
 {
+	static const uint8_t order[APP_SCREEN_PAGE_COUNT] = {
+		APP_SCREEN_PAGE_FUNCTIONS,
+		APP_SCREEN_PAGE_VU,
+		APP_SCREEN_PAGE_PET,
+	};
 	struct screen_pages pages;
 
 	CHECK_EQ(sizeof(struct screen_pages), 2 * APP_SCREEN_PAGE_COUNT);
-
-	screen_pages_default(&pages);
+	CHECK_EQ(screen_pages_build(order, APP_SCREEN_PAGE_COUNT, NULL, 0, &pages), 0);
 
 	CHECK_EQ(pages.order[0], APP_SCREEN_PAGE_FUNCTIONS);
 	CHECK_EQ(pages.order[1], APP_SCREEN_PAGE_VU);

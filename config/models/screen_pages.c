@@ -9,20 +9,6 @@
 #include <stddef.h>
 #include <string.h>
 
-static const struct screen_pages default_pages = {
-	.order = { APP_SCREEN_PAGE_FUNCTIONS, APP_SCREEN_PAGE_VU, APP_SCREEN_PAGE_PET },
-	.disabled = { 0 },
-};
-
-void screen_pages_default(struct screen_pages *out)
-{
-	if (out == NULL) {
-		return;
-	}
-
-	*out = default_pages;
-}
-
 bool screen_pages_valid(const struct screen_pages *pages)
 {
 	uint32_t seen = 0;
@@ -123,15 +109,7 @@ uint8_t screen_pages_resolve(const struct screen_pages *pages, uint8_t desired)
 		return desired;
 	}
 
-	for (uint8_t i = 0; i < APP_SCREEN_PAGE_COUNT; i++) {
-		uint8_t page = pages->order[i];
-
-		if (screen_pages_is_enabled(pages, page)) {
-			return page;
-		}
-	}
-
-	return APP_SCREEN_PAGE_FUNCTIONS;
+	return screen_pages_first_enabled(pages);
 }
 
 bool screen_pages_step(const struct screen_pages *pages, uint8_t current, int8_t direction,

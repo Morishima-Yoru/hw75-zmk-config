@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-#include "test.h"
+#include <app/indicator_effect.h>
 
 #include <stdint.h>
 
-#include <app/indicator_effect.h>
+#include "test.h"
 
 #define CHECK_RGB(color, r_, g_, b_)                                                               \
 	do {                                                                                       \

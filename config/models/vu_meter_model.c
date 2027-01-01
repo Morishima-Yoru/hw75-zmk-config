@@ -9,9 +9,6 @@
 #include <math.h>
 #include <string.h>
 
-#define VU_BUCKET_MS 50U
-#define VU_BUCKETS_PER_SEC VU_METER_MODEL_BUCKETS_PER_SEC
-#define VU_MAX_BUCKETS VU_METER_MODEL_MAX_BUCKETS
 #define VU_HEAT_PER_KEY 12.0f
 #define VU_HEAT_MAX 100.0f
 #define VU_HEAT_SNAP 0.01f
@@ -29,7 +26,7 @@ void vu_meter_model_reset(struct vu_meter_model *m, int64_t now_ms)
 
 static void advance_buckets(struct vu_meter_model *m, uint32_t now_ms)
 {
-	uint32_t tick = now_ms / VU_BUCKET_MS;
+	uint32_t tick = now_ms / VU_METER_MODEL_BUCKET_MS;
 
 	if (!m->bucket_started) {
 		memset(m->buckets, 0, sizeof(m->buckets));
@@ -40,13 +37,13 @@ static void advance_buckets(struct vu_meter_model *m, uint32_t now_ms)
 
 	uint32_t delta = tick - m->last_bucket_tick;
 
-	if (delta > VU_MAX_BUCKETS) {
-		delta = VU_MAX_BUCKETS;
+	if (delta > VU_METER_MODEL_MAX_BUCKETS) {
+		delta = VU_METER_MODEL_MAX_BUCKETS;
 	}
 
 	for (uint32_t i = 0; i < delta; i++) {
 		m->last_bucket_tick++;
-		m->buckets[m->last_bucket_tick % VU_MAX_BUCKETS] = 0;
+		m->buckets[m->last_bucket_tick % VU_METER_MODEL_MAX_BUCKETS] = 0;
 	}
 }
 
@@ -88,7 +85,7 @@ void vu_meter_model_tick(struct vu_meter_model *m, int64_t now_ms, uint16_t half
 			m->peak = m->heat;
 		}
 
-		uint32_t slot = m->last_bucket_tick % VU_MAX_BUCKETS;
+		uint32_t slot = m->last_bucket_tick % VU_METER_MODEL_MAX_BUCKETS;
 		uint32_t next = m->buckets[slot] + keys;
 
 		m->buckets[slot] = (uint16_t)(next > UINT16_MAX ? UINT16_MAX : next);
@@ -131,16 +128,16 @@ int vu_meter_model_wpm(const struct vu_meter_model *m, uint32_t window_s)
 		return 0;
 	}
 
-	uint32_t slots = window_s * VU_BUCKETS_PER_SEC;
+	uint32_t slots = window_s * VU_METER_MODEL_BUCKETS_PER_SEC;
 	uint32_t sum = 0;
 
-	if (slots > VU_MAX_BUCKETS) {
-		slots = VU_MAX_BUCKETS;
+	if (slots > VU_METER_MODEL_MAX_BUCKETS) {
+		slots = VU_METER_MODEL_MAX_BUCKETS;
 	}
 
 	for (uint32_t i = 0; i < slots; i++) {
-		sum += m->buckets[(m->last_bucket_tick + VU_MAX_BUCKETS - i) %
-				  VU_MAX_BUCKETS];
+		sum += m->buckets[(m->last_bucket_tick + VU_METER_MODEL_MAX_BUCKETS - i) %
+				  VU_METER_MODEL_MAX_BUCKETS];
 	}
 
 	return (int)((sum * 12U + window_s / 2U) / window_s);

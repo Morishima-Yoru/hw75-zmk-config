@@ -18,6 +18,9 @@
 
 #define VU_TICK_MS 50U
 
+BUILD_ASSERT(APP_SCREEN_WPM_WINDOW_S_MAX == VU_METER_MODEL_MAX_WINDOW_S,
+	     "VU meter model window must match screen config");
+
 static lv_obj_t *gauge_obj;
 static lv_obj_t *wpm_label;
 static lv_timer_t *timer;

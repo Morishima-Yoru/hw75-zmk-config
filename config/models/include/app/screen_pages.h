@@ -15,8 +15,6 @@ struct screen_pages {
 	uint8_t disabled[APP_SCREEN_PAGE_COUNT];
 };
 
-void screen_pages_default(struct screen_pages *out);
-
 int screen_pages_build(const uint8_t *order, uint8_t order_count, const uint8_t *disabled,
 		       uint8_t disabled_count, struct screen_pages *out);
 bool screen_pages_valid(const struct screen_pages *pages);

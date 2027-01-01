@@ -46,6 +46,18 @@ static void indicator_show(struct led_rgb color)
 	irq_unlock(key);
 }
 
+static struct led_rgb indicator_current_color(void)
+{
+	struct indicator_rgb color =
+		indicator_effect_frame(&settings, (uint32_t)k_uptime_get(), state != 0);
+
+	return (struct led_rgb){
+		.r = color.r,
+		.g = color.g,
+		.b = color.b,
+	};
+}
+
 static void indicator_apply(void)
 {
 	if (!settings.enable) {
@@ -55,18 +67,12 @@ static void indicator_apply(void)
 		return;
 	}
 
-	struct indicator_rgb color =
-		indicator_effect_frame(&settings, (uint32_t)k_uptime_get(), state != 0);
-	struct led_rgb led = {
-		.r = color.r,
-		.g = color.g,
-		.b = color.b,
-	};
+	struct led_rgb color = indicator_current_color();
 
 	LOG_DBG("Update indicator, effect: %u, brightness: %u, color: %02X%02X%02X",
 		settings.effect, settings.brightness, color.r, color.g, color.b);
 
-	indicator_show(led);
+	indicator_show(color);
 }
 
 static void indicator_update(struct k_work *work)
@@ -282,18 +288,12 @@ static void indicator_preview_brightness(void)
 		return;
 	}
 
-	struct indicator_rgb color =
-		indicator_effect_frame(&settings, (uint32_t)k_uptime_get(), state != 0);
-	struct led_rgb led = {
-		.r = color.r,
-		.g = color.g,
-		.b = color.b,
-	};
+	struct led_rgb color = indicator_current_color();
 
 	LOG_DBG("Preview indicator, brightness: %u, color: %02X%02X%02X", settings.brightness,
 		color.r, color.g, color.b);
 
-	indicator_show(led);
+	indicator_show(color);
 	k_work_reschedule(&indicator_clear_preview_work, K_MSEC(INDICATOR_PREVIEW_MS));
 }
 

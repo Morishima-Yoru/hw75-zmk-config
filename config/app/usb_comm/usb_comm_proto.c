@@ -14,11 +14,10 @@ LOG_MODULE_DECLARE(usb_comm, CONFIG_HW75_USB_COMM_LOG_LEVEL);
 #include <pb_encode.h>
 #include <pb_decode.h>
 
-#include "usb_comm_hid.h"
-#include "usb_comm.pb.h"
-
 #include <app/usb_comm_frame.h>
 
+#include "usb_comm_hid.h"
+#include "usb_comm.pb.h"
 #include "handler/handler.h"
 
 static struct k_sem usb_comm_sem;
