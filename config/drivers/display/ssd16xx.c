@@ -842,7 +842,7 @@ static int ssd16xx_set_profile(const struct device *dev,
 
 	if (p && p->override_gate_line_width) {
 		err = ssd16xx_write_uint8(dev, SSD16XX_CMD_GATE_LINE_WIDTH,
-					  p->override_gate_line_width);
+					  p->gate_line_width);
 		if (err < 0) {
 			return err;
 		}
