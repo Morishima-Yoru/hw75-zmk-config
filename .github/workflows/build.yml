@@ -16,7 +16,7 @@ jobs:
 
       - name: Checkout ZMK headers
         run: |
-          git clone --depth 1 --branch zmkx-rel-20231018 \
+          git clone --depth 1 --branch zmkx-rel-20231018-hw75 \
             https://github.com/Morishima-Yoru/hw75-zmk.git zmk
 
       - name: Host tests and style checks

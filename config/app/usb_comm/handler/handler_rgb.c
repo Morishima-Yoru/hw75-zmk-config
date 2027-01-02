@@ -10,6 +10,9 @@
 #include <app/indicator.h>
 #include <app/indicator_settings.h>
 
+#define RGB_UNDERGLOW_SPEED_MIN 1U
+#define RGB_UNDERGLOW_SPEED_MAX 5U
+
 static bool handle_rgb_get_state(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *d2h,
 				 const void *bytes, uint32_t bytes_len);
 
@@ -67,8 +70,13 @@ static bool handle_rgb_get_state(const usb_comm_MessageH2D *h2d, usb_comm_Messag
 				 const void *bytes, uint32_t bytes_len)
 {
 	usb_comm_RgbState *res = &d2h->payload.rgb_state;
+	uint8_t speed;
 
 	if (zmk_rgb_underglow_get_state(&res->on) != 0) {
+		return false;
+	}
+
+	if (zmk_rgb_underglow_get_speed(&speed) != 0) {
 		return false;
 	}
 
@@ -81,6 +89,9 @@ static bool handle_rgb_get_state(const usb_comm_MessageH2D *h2d, usb_comm_Messag
 	res->effect = zmk_rgb_underglow_calc_effect(0);
 	res->has_effect = true;
 
+	res->speed = speed;
+	res->has_speed = true;
+
 	return true;
 }
 
@@ -91,6 +102,11 @@ static bool handle_rgb_set_state(const usb_comm_MessageH2D *h2d, usb_comm_Messag
 				 const void *bytes, uint32_t bytes_len)
 {
 	const usb_comm_RgbState *req = &h2d->payload.rgb_state;
+
+	if (req->has_speed &&
+	    (req->speed < RGB_UNDERGLOW_SPEED_MIN || req->speed > RGB_UNDERGLOW_SPEED_MAX)) {
+		return false;
+	}
 
 	if (req->on) {
 		zmk_rgb_underglow_on();
@@ -108,6 +124,10 @@ static bool handle_rgb_set_state(const usb_comm_MessageH2D *h2d, usb_comm_Messag
 
 	if (req->has_effect) {
 		zmk_rgb_underglow_select_effect((int)req->effect);
+	}
+
+	if (req->has_speed && zmk_rgb_underglow_set_speed((uint8_t)req->speed) != 0) {
+		return false;
 	}
 
 	return handle_rgb_get_state(h2d, d2h, bytes, bytes_len);

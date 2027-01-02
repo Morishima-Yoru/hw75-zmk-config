@@ -15,6 +15,15 @@ rsync -a --delete "$repo_dir/config/" "$build_dir/config/"
 # shellcheck disable=SC1091
 source "$venv/bin/activate"
 cd "$build_dir"
+
+# Keep the zmk checkout on the revision pinned in config/west.yml.
+revision=$(awk '/revision:/ {print $2; exit}' "$repo_dir/config/west.yml")
+pinned=$(git -C zmk rev-parse -q --verify "${revision}^{commit}" 2>/dev/null || true)
+if [ "$pinned" != "$(git -C zmk rev-parse HEAD)" ]; then
+	echo "Updating zmk to $revision" >&2
+	west update zmk
+fi
+
 west build -d build-screen -s zmk/app -b hw75_dynamic@B -- \
 	-DZMK_CONFIG="$build_dir/config" \
 	-DKEYMAP_FILE="$build_dir/config/hw75_dynamic.keymap"
