@@ -33,7 +33,8 @@ registered in `config/models/CMakeLists.txt`.
 
 - `indicator_settings`: legacy record 3 bytes, old record 8 bytes, v2 record 10 bytes
   (`version` byte first). Decode accepts exact sizes only and rejects unsupported
-  versions; hue wraps modulo 360 and saturation/effect clamp to their normalizers.
+  versions. Out-of-range values normalize to defaults (hue > 359, saturation > 100,
+  effect > max, brightness > 255).
 - `knob_layout`: versions 1 (legacy), 2, and 3 (current). Invalid order/disabled
   entries fail validation; migration maps the legacy keybind slot into the current
   layer space.
