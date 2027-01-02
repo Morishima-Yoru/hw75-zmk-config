@@ -7,6 +7,7 @@ registered in `config/models/CMakeLists.txt`.
 
 | Model | Role |
 | --- | --- |
+| `eink_state_model` | E-ink shadow frame, persisted record header/CRC, full and region updates. |
 | `indicator_effect` | Indicator RGB frame from settings, time, and active state. |
 | `indicator_settings` | Indicator settings validation, normalization, and versioned decode. |
 | `key_press_model` | LVGL key short/long press state machine. |
@@ -43,7 +44,17 @@ registered in `config/models/CMakeLists.txt`.
   short-enum persisted ABI (`KNOB_SETTINGS_MODE_MAX` must equal `KNOB_SWITCH`).
   During v1/v2 pref migration every record starts from its target layer's pristine
   default; when several records target the same layer, the last active record wins.
-  `knob_settings_pref_update` is atomic: invalid input leaves the pref untouched.
+  `knob_settings_pref_update` is atomic: invalid input leaves the pref untouched;
+  `update.preserve_active` commits the fields without activating the pref.
+- `eink_state_model`: persisted record is a 24-byte header followed by
+  `width / 8 * height` frame bytes. Header layout (little-endian): bytes 0-3 magic
+  `"EINK"`, byte 4 version 1, byte 5 flags (bit 0 invert, bit 1 dither), bytes 6-7
+  width, bytes 8-9 height, bytes 10-11 threshold, bytes 12-15 id, bytes 16-19
+  reserved zero, bytes 20-23 CRC32 over bytes 0-19 and the frame. Load rejects
+  unknown flags, geometry mismatches, non-zero reserved bytes, and CRC mismatches,
+  clearing `present` without changing `info`. Region updates require `x` and
+  `width` multiples of 8 and fitting bounds; a previous image is not required.
+  The adapter stores the record at settings key `app/eink/image`.
 - `screen_config_model`: persisted records decode only at exact expected sizes; an
   unavailable current page resolves to the first enabled page.
 - `led_strip_remap_model`: pixels are opaque bytes of caller-supplied `pixel_size`

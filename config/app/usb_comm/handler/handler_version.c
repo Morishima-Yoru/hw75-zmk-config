@@ -55,10 +55,12 @@ static bool handle_version(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *
 	res->features.has_rgb_full_control = res->features.rgb_full_control = true;
 	res->features.has_rgb_indicator = res->features.rgb_indicator = true;
 	res->features.has_rgb_indicator_effect = res->features.rgb_indicator_effect = true;
+	res->features.has_rgb_speed = res->features.rgb_speed = true;
 #endif // CONFIG_HW75_USB_COMM_FEATURE_RGB
 
 #ifdef CONFIG_HW75_USB_COMM_FEATURE_EINK
 	res->features.has_eink = res->features.eink = true;
+	res->features.has_eink_readback = res->features.eink_readback = true;
 #endif // CONFIG_HW75_USB_COMM_FEATURE_EINK
 
 #ifdef CONFIG_HW75_USB_COMM_FEATURE_KNOB
@@ -67,6 +69,8 @@ static bool handle_version(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *
 	res->features.has_knob_layout = res->features.knob_layout = true;
 	res->features.has_knob_keybind = res->features.knob_keybind = true;
 	res->features.has_knob_dynamic_keybind = res->features.knob_dynamic_keybind = true;
+	res->features.has_knob_pref_patch = res->features.knob_pref_patch = true;
+	res->features.has_knob_active_layer = res->features.knob_active_layer = true;
 #endif // CONFIG_HW75_USB_COMM_FEATURE_KNOB
 
 #ifdef CONFIG_HW75_USB_COMM_FEATURE_SCREEN

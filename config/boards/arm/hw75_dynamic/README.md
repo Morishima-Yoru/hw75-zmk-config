@@ -26,6 +26,14 @@ HW-75 Dynamic
 - Keybind 接受 QMK 基本鍵碼、修飾鍵／修飾鍵組合（例如 `LCTL(KC_C)`）、常見媒體鍵、音量鍵與亮度鍵，以及 QMK 滑鼠鍵（游標移動、按鈕 1–8、垂直滾輪；相容 VIA v10/v12 與預設鍵碼範圍）。
 - 舊版 layout（v1 5 功能、v2 6 功能）與舊版 prefs 會自動遷移；舊 v2 只保留一個啟用的 Keybind slot，避免重複功能。
 - 每個 slot 的 Mode、PPR、Torque 設定同樣會保存於 `app/knob/prefs`。
+- 旋鈕功能數量固定為 keymap 的 6 個 `keybind` layer，protocol 不提供新增或刪除 layer。
+
+### USB VIA protocol 擴充
+
+- feature 17 `knob_pref_patch`：`KNOB_UPDATE_PREF` 帶有 patch 欄位且 `active: false` 時只更新欄位、不把 pref 標記為自訂；`active: false` 且無 patch 欄位仍重設 pref。
+- feature 18 `rgb_speed`：`RGB_GET_STATE`、`RGB_CONTROL`、`RGB_SET_STATE` 的回覆包含 `RgbState.speed`（1–5，firmware 實際動畫速度，含按鍵變更）；`RGB_SET_STATE` 的 `speed` 為絕對設定，超出範圍回傳失敗且不套用其他欄位。
+- feature 19 `knob_active_layer`：`KNOB_GET_CONFIG`、`KNOB_SET_CONFIG`、`KNOB_SET_LAYOUT` 的回覆包含 `KnobConfig.active_layer`（`zmk_keymap_highest_layer_active()`）。
+- feature 20 `eink_readback`：`EINK_SET_IMAGE` 接受 `threshold`（field 9）、`invert`（field 10）、`dither`（field 11）並與影像一起保存；`EINK_GET_STATE`（action 16）回傳 `EinkState`（D2H field 13：`present`、`id`、`threshold`、`invert`、`dither`、`width`、`height`、`bits`）。shadow frame 與 metadata 以 CRC32 保護，保存於 `app/eink/image`，重開機後仍可讀回；單筆回覆可達 8192 bytes。
 
 ### 环境准备
 
