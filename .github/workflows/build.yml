@@ -7,6 +7,23 @@ permissions:
   contents: write
 
 jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout ZMK headers
+        run: |
+          git clone --depth 1 --branch zmkx-rel-20231018 \
+            https://github.com/Morishima-Yoru/hw75-zmk.git zmk
+
+      - name: Host tests and style checks
+        run: ./scripts/check.sh
+        env:
+          ZMK_INCLUDE: ${{ github.workspace }}/zmk/app/include
+
   build:
     runs-on: ubuntu-latest
 
