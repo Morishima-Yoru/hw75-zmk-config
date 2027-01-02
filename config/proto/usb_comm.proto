@@ -26,6 +26,7 @@ enum Action {
 	SCREEN_GET_CONFIG = 13;
 	SCREEN_SET_CONFIG = 14;
 	SCREEN_SET_VU_STYLE = 15;
+	EINK_GET_STATE = 16;
 }
 
 message MessageH2D
@@ -64,6 +65,7 @@ message MessageD2H
 		EinkImage eink_image = 7;
 		ScreenConfig screen_config_result = 11;
 		VuStyle vu_style_result = 12;
+		EinkState eink_state = 13;
 	}
 }
 
@@ -96,6 +98,10 @@ message Version
 		optional bool rgb_indicator_effect = 14;
 		optional bool screen_pages = 15;
 		optional bool knob_dynamic_keybind = 16;
+		optional bool knob_pref_patch = 17;
+		optional bool rgb_speed = 18;
+		optional bool knob_active_layer = 19;
+		optional bool eink_readback = 20;
 	}
 }
 
@@ -121,6 +127,7 @@ message KnobConfig
 	required bool demo = 1;
 	required Mode mode = 2;
 	repeated Pref prefs = 5;
+	optional uint32 active_layer = 6;
 
 	enum Mode {
 		DISABLE = 0;
@@ -221,6 +228,21 @@ message EinkImage
 	optional uint32 width = 6;
 	optional uint32 height = 7;
 	optional bool partial = 8;
+	optional uint32 threshold = 9;
+	optional bool invert = 10;
+	optional bool dither = 11;
+}
+
+message EinkState
+{
+	required bool present = 1;
+	optional uint32 id = 2;
+	optional uint32 threshold = 3;
+	optional bool invert = 4;
+	optional bool dither = 5;
+	optional uint32 width = 6;
+	optional uint32 height = 7;
+	optional bytes bits = 8;
 }
 
 message ScreenConfig
