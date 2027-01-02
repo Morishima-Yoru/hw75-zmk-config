@@ -510,7 +510,8 @@ static void test_compose_multiple_indicators_overlap_order(void)
 	};
 
 	memset(output, 0xAA, sizeof(output));
-	led_strip_remap_model_compose(output, 4, mapped, indicators, states_off, 2, TEST_PIXEL_SIZE);
+	led_strip_remap_model_compose(output, 4, mapped, indicators, states_off, 2,
+				      TEST_PIXEL_SIZE);
 	CHECK_EQ(memcmp(output, expected_off, sizeof(expected_off)), 0);
 }
 
@@ -592,7 +593,8 @@ static void test_compose_null_arguments_noop(void)
 
 	/* Indicator with led_cnt > 0 and NULL led_indexes is a no-op. */
 	memset(output, 0xAA, sizeof(output));
-	led_strip_remap_model_compose(output, 2, mapped, null_indexes_indicators, states, 1, TEST_PIXEL_SIZE);
+	led_strip_remap_model_compose(output, 2, mapped, null_indexes_indicators, states, 1,
+				      TEST_PIXEL_SIZE);
 	CHECK_EQ(memcmp(output, expected, sizeof(expected)), 0);
 
 	/* NULL pointers with zero work are accepted and leave output untouched. */
@@ -615,7 +617,8 @@ static void test_set_updates_all_duplicates(void)
 	struct led_strip_remap_indicator_state states[3] = { 0 };
 	const uint8_t color[] = { 0x10, 0x20, 0x30 };
 
-	CHECK_EQ(led_strip_remap_model_set(states, indicators, 3, "dup", color, TEST_PIXEL_SIZE), 2);
+	CHECK_EQ(led_strip_remap_model_set(states, indicators, 3, "dup", color, TEST_PIXEL_SIZE),
+		 2);
 	CHECK_EQ(states[0].active, true);
 	CHECK_EQ(memcmp(states[0].color, color, sizeof(color)), 0);
 	CHECK_EQ(states[1].active, false);
@@ -660,7 +663,9 @@ static void test_set_nonmatch_returns_zero(void)
 	};
 	const uint8_t color[] = { 0x01, 0x02, 0x03 };
 
-	CHECK_EQ(led_strip_remap_model_set(states, indicators, 1, "missing", color, TEST_PIXEL_SIZE), 0);
+	CHECK_EQ(led_strip_remap_model_set(states, indicators, 1, "missing", color,
+					   TEST_PIXEL_SIZE),
+		 0);
 	CHECK_EQ(states[0].active, true);
 	CHECK_EQ(memcmp(states[0].color, initial_color, sizeof(initial_color)), 0);
 }
@@ -803,8 +808,10 @@ static void test_set_and_clear_composition(void)
 	const uint8_t color_b[] = { 0xB1, 0xB2, 0xB3 };
 	uint8_t output[sizeof(mapped)];
 
-	CHECK_EQ(led_strip_remap_model_set(states, indicators, 2, "a", color_a, TEST_PIXEL_SIZE), 1);
-	CHECK_EQ(led_strip_remap_model_set(states, indicators, 2, "b", color_b, TEST_PIXEL_SIZE), 1);
+	CHECK_EQ(led_strip_remap_model_set(states, indicators, 2, "a", color_a, TEST_PIXEL_SIZE),
+		 1);
+	CHECK_EQ(led_strip_remap_model_set(states, indicators, 2, "b", color_b, TEST_PIXEL_SIZE),
+		 1);
 
 	const uint8_t expected_both[] = {
 		0xA1, 0xA2, 0xA3, /* pixel 0 from indicator a */
@@ -845,7 +852,8 @@ static void test_set_and_clear_composition(void)
 	CHECK_EQ(memcmp(output, expected_cleared_both, sizeof(expected_cleared_both)), 0);
 
 	/* Setting "a" again restores its color; inactive "b" still blanks its indexes. */
-	CHECK_EQ(led_strip_remap_model_set(states, indicators, 2, "a", color_a, TEST_PIXEL_SIZE), 1);
+	CHECK_EQ(led_strip_remap_model_set(states, indicators, 2, "a", color_a, TEST_PIXEL_SIZE),
+		 1);
 
 	const uint8_t expected_a_only[] = {
 		0xA1, 0xA2, 0xA3, /* pixel 0 from indicator a */
@@ -858,7 +866,8 @@ static void test_set_and_clear_composition(void)
 	CHECK_EQ(memcmp(output, expected_a_only, sizeof(expected_a_only)), 0);
 
 	/* Setting "b" again restores the full composed frame. */
-	CHECK_EQ(led_strip_remap_model_set(states, indicators, 2, "b", color_b, TEST_PIXEL_SIZE), 1);
+	CHECK_EQ(led_strip_remap_model_set(states, indicators, 2, "b", color_b, TEST_PIXEL_SIZE),
+		 1);
 	led_strip_remap_model_compose(output, 4, mapped, indicators, states, 2, TEST_PIXEL_SIZE);
 	CHECK_EQ(memcmp(output, expected_both, sizeof(expected_both)), 0);
 }

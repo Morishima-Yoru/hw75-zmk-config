@@ -1,0 +1,21 @@
+#!/bin/sh
+# Run host tests and mechanical style checks before committing.
+# On Windows (Git Bash) delegate to the WSL build environment.
+set -e
+
+top=$(git rev-parse --show-toplevel)
+
+if command -v make >/dev/null 2>&1 && command -v cc >/dev/null 2>&1; then
+	make -C "$top/tests/host" clean test
+	python3 "$top/scripts/lint_style.py"
+	exit $?
+fi
+
+if command -v wsl.exe >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; then
+	win=$(cygpath -m "$top")
+	wsl.exe -d archlinux -- bash -c "cd \"\$(wslpath -u '$win')\" && bash scripts/check.sh"
+	exit $?
+fi
+
+echo "pre-commit: no local toolchain or WSL found; skipping scripts/check.sh" >&2
+exit 0

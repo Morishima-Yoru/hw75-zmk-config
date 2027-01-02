@@ -261,8 +261,6 @@ static inline size_t push_y_param(const struct device *dev,
 	return len;
 }
 
-
-
 static inline int ssd16xx_set_ram_param(const struct device *dev,
 					uint16_t sx, uint16_t ex,
 					uint16_t sy, uint16_t ey)
@@ -733,7 +731,6 @@ static inline int ssd16xx_load_ws_from_otp(const struct device *dev)
 	return 0;
 }
 
-
 static int ssd16xx_load_lut(const struct device *dev,
 			    const struct ssd16xx_dt_array *lut)
 {
@@ -1089,7 +1086,6 @@ static struct ssd16xx_quirks quirks_solomon_ssd1681 = {
 		.override_gate_line_width = DT_NODE_HAS_PROP(		\
 			n, gate_line_width),				\
 	};
-
 
 #define _SSD16XX_PROFILE_PTR(n) &ssd16xx_profile_ ## n
 

@@ -46,8 +46,8 @@ static int test_failures;
 	do {                                                                                       \
 		const char *actual_ = (actual);                                                    \
 		const char *expected_ = (expected);                                                \
-		if (actual_ == NULL || expected_ == NULL || strcmp(actual_, expected_) != 0) {      \
-			fprintf(stderr, "FAIL %s:%d: %s == %s (got \"%s\", expected \"%s\")\n",     \
+		if (actual_ == NULL || expected_ == NULL || strcmp(actual_, expected_) != 0) {     \
+			fprintf(stderr, "FAIL %s:%d: %s == %s (got \"%s\", expected \"%s\")\n",    \
 				__FILE__, __LINE__, #actual, #expected,                            \
 				actual_ != NULL ? actual_ : "(null)",                              \
 				expected_ != NULL ? expected_ : "(null)");                         \
