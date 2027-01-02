@@ -287,7 +287,9 @@ bool knob_settings_pref_update(struct knob_pref *pref, const struct knob_pref_up
 		next.key_down = update->key_down;
 	}
 
-	next.active = true;
+	if (!update->preserve_active) {
+		next.active = true;
+	}
 	*pref = next;
 	return true;
 }

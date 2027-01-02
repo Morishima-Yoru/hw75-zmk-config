@@ -1374,6 +1374,50 @@ static void test_pref_update_atomicity(void)
 	CHECK(pref_eq(&pref, &before));
 }
 
+static void test_pref_update_preserve_active(void)
+{
+	struct knob_pref pref = make_update_pref(false, 1);
+	struct knob_pref_update update = make_update();
+
+	/* Patching an inactive pref keeps it inactive. */
+	update.has_label = true;
+	update.label = "Renamed";
+	update.has_icon = true;
+	update.icon = 0xF1A0;
+	update.has_key_up = true;
+	update.key_up = 0x04;
+	update.has_key_down = true;
+	update.key_down = 0x05;
+	update.preserve_active = true;
+	CHECK(knob_settings_pref_update(&pref, &update, default_torques, TEST_TORQUE_COUNT,
+					false));
+	check_pref(&pref, false, "layer_0", 1, 48, 1.0f, 0x04, 0x05, "Renamed", 0xF1A0);
+
+	/* Patching an active pref keeps it active. */
+	pref = make_update_pref(true, 2);
+	update = make_update();
+	update.has_mode = true;
+	update.mode = 3;
+	update.preserve_active = true;
+	CHECK(knob_settings_pref_update(&pref, &update, default_torques, TEST_TORQUE_COUNT,
+					false));
+	CHECK_EQ(pref.active, true);
+	CHECK_EQ(pref.mode, 3);
+
+	/* An invalid field still rejects the whole update. */
+	pref = make_update_pref(false, 1);
+	struct knob_pref before = pref;
+	update = make_update();
+	update.has_ppr = true;
+	update.ppr = 64;
+	update.has_mode = true;
+	update.mode = KNOB_SETTINGS_MODE_MAX + 1U;
+	update.preserve_active = true;
+	CHECK(!knob_settings_pref_update(&pref, &update, default_torques, TEST_TORQUE_COUNT,
+					 false));
+	CHECK(pref_eq(&pref, &before));
+}
+
 static void test_pref_update_null_args(void)
 {
 	struct knob_pref pref = make_update_pref(true, 3);
@@ -1417,6 +1461,7 @@ int main(void)
 	test_pref_update_icon();
 	test_pref_update_keys();
 	test_pref_update_atomicity();
+	test_pref_update_preserve_active();
 	test_pref_update_null_args();
 
 	TEST_RETURN();

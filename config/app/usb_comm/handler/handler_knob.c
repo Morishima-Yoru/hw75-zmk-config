@@ -14,6 +14,7 @@
 #include <knob/drivers/knob.h>
 #include <knob/drivers/motor.h>
 
+#include <zmk/keymap.h>
 #include <app/knob_settings.h>
 #include <knob_app.h>
 
@@ -121,6 +122,8 @@ static bool fill_knob_config(usb_comm_KnobConfig *res)
 	res->demo = knob_app_get_demo();
 	res->mode = (usb_comm_KnobConfig_Mode)knob_get_mode(knob);
 	res->prefs.funcs.encode = write_prefs;
+	res->active_layer = zmk_keymap_highest_layer_active();
+	res->has_active_layer = true;
 
 	return true;
 }
@@ -198,6 +201,12 @@ static bool handle_knob_set_layout(const usb_comm_MessageH2D *h2d, usb_comm_Mess
 USB_COMM_HANDLER_DEFINE(usb_comm_Action_KNOB_SET_LAYOUT, usb_comm_MessageD2H_knob_layout_result_tag,
 			handle_knob_set_layout);
 
+static bool pref_has_patch(const usb_comm_KnobConfig_Pref *req)
+{
+	return req->has_mode || req->has_ppr || req->has_torque_limit || req->has_layer_name ||
+	       req->has_icon || req->has_key_up || req->has_key_down;
+}
+
 static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_MessageD2H *d2h,
 				    const void *bytes, uint32_t bytes_len)
 {
@@ -209,7 +218,11 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 		return false;
 	}
 
-	if (req->active) {
+	/*
+	 * active=false without any patch field keeps resetting the pref; with
+	 * patch fields it patches the pref without marking it customized.
+	 */
+	if (req->active || pref_has_patch(req)) {
 		pref = knob_app_get_pref(req->layer_id);
 		if (pref == NULL) {
 			return false;
@@ -231,6 +244,7 @@ static bool handle_knob_update_pref(const usb_comm_MessageH2D *h2d, usb_comm_Mes
 			.key_up = req->key_up,
 			.has_key_down = req->has_key_down,
 			.key_down = req->key_down,
+			.preserve_active = !req->active,
 		};
 
 		if (!knob_settings_pref_update(&next, &update, default_torque_limits,

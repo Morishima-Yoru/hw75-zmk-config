@@ -79,6 +79,11 @@ struct knob_pref_update {
 	uint32_t key_up;
 	bool has_key_down;
 	uint32_t key_down;
+	/*
+	 * Leave pref->active unchanged on success instead of activating the
+	 * preference.
+	 */
+	bool preserve_active;
 };
 
 /*
@@ -102,8 +107,9 @@ knob_settings_prefs_decode(const uint8_t *data, size_t len, struct knob_pref *pr
 bool knob_settings_keycode_valid(uint32_t code, bool allow_mouse);
 
 /*
- * Applies an active preference update atomically: on any invalid field it returns
- * false and leaves *pref untouched; on success it sets active and commits all fields.
+ * Applies a preference update atomically: on any invalid field it returns false
+ * and leaves *pref untouched; on success it commits all fields and sets active
+ * unless update->preserve_active is set.
  */
 bool knob_settings_pref_update(struct knob_pref *pref, const struct knob_pref_update *update,
 			       const float *default_torque_limits, uint8_t limit_count,
